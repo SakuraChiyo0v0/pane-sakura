@@ -208,7 +208,17 @@ public sealed class SettingsStore
         using(var stream=new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None)) {
             JsonSerializer.Serialize(stream,value,SettingsJson.Default.PaneSettings); stream.Flush(true);
         }
-        File.Move(temp,path,true); Current=value;
+        // Windows 上文件被短暂占用时可能拒绝替换。只重试原子移动，失败时保留原配置并上报。
+        for (int attempt = 0; ; ++attempt)
+        {
+            try { File.Move(temp,path,true); break; }
+            catch (Exception error) when (attempt < 6 && (error is IOException or UnauthorizedAccessException) &&
+                ((error.HResult & 0xffff) is 5 or 32 or 33) && File.Exists(temp))
+            {
+                System.Threading.Thread.Sleep(8 << attempt);
+            }
+        }
+        Current=value;
     }
     static AiImageAction[]? NormalizeImageActions(AiImageAction[]? actions)
     {

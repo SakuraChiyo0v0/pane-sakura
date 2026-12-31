@@ -107,6 +107,34 @@ internal static class SuperSmartTests
             var saved=store.Current.SuperPanel;
             Check(saved.SmartEnabled && saved.SmartRules is [var first,_] && first.Pattern==regex.Pattern && first.Actions.Single()=="lookup"
                 && saved.Actions!.SequenceEqual(general),"settings round trip");
+            // Windows 允许其他进程短暂持有只读句柄，期间不能替换目标文件。
+            if (OperatingSystem.IsWindows())
+            {
+                var settingsPath = Path.Combine(store.DirectoryPath, "settings.json");
+                var migrated = store.Current;
+                var snapshot = File.ReadAllBytes(settingsPath);
+                using (var reader = File.Open(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    var save = Task.Run(() => store.Save(defaults));
+                    var pending = SpinWait.SpinUntil(() => File.Exists(settingsPath + ".tmp"), 5000);
+                    Thread.Sleep(60);
+                    reader.Dispose();
+                    save.GetAwaiter().GetResult();
+                    Check(pending && !File.Exists(settingsPath + ".tmp") && !store.Current.SuperPanel.SmartEnabled,
+                        "short-lived file lock is retried");
+                }
+                var baseline = File.ReadAllBytes(settingsPath);
+                using (File.Open(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    bool failed = false;
+                    try { store.Save(migrated); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed = true; }
+                    Check(failed && !store.Current.SuperPanel.SmartEnabled && File.ReadAllBytes(settingsPath).SequenceEqual(baseline),
+                        "persistent lock is reported without losing the last valid settings");
+                }
+                store.Save(migrated);
+                Check(File.ReadAllBytes(settingsPath).SequenceEqual(snapshot), "settings writable again after release");
+            }
             var repaired=JsonSerializer.Deserialize("""{"SmartEnabled":true,"SmartRules":[42,{"Id":"x","Name":"Y","Kind":"lines","Actions":["copy"]}],"Actions":["copy"]}""",SettingsJson.Default.SuperPanelSettings)!;
             Check(repaired.SmartRules?.Length==1 && repaired.Actions?.Single()=="copy","invalid rule recovery");
             var nullFlag=JsonSerializer.Deserialize("""{"SmartEnabled":null,"SmartRules":[],"Actions":["search"]}""",SettingsJson.Default.SuperPanelSettings)!;
