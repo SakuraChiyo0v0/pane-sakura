@@ -4,7 +4,7 @@ Pane Sakura is an independently maintained derivative of [LBEILC/Pane](https://g
 
 Enable **智能动作** in **设置 → 超级面板**. Select `{"name":"Sakura"}` and hold the panel trigger. Your usual actions stay in the first row. A second row offers JSON formatting, minification, escaping and unescaping. [Custom rule examples](docs/dev/smart-actions.md) include regular expressions.
 
-To sync rules over WebDAV or a shared folder, open **智能动作 → 设置同步** and select **只同步智能动作**. Approve each script separately on each computer. [Sync guide in Chinese](docs/dev/smart-actions.md#在多台电脑间同步).
+To sync rules over WebDAV or a shared folder, open **智能动作 → 设置同步** and select **只同步智能动作**. With 2.3.0-sakura.3 on both computers, linked scripts and launch arguments sync automatically. Use only a trusted sync library. [Sync guide in Chinese](docs/dev/smart-actions.md#在多台电脑间同步).
 
 **Existing Pane users** should back up `%APPDATA%\Pane` first. The installer uses the existing installation and profile. Updates come from this repository. To try the portable build, exit Pane and extract the whole ZIP to a separate directory.
 
