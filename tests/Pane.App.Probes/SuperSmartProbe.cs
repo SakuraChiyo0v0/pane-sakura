@@ -153,6 +153,32 @@ namespace Pane
                 await SmartSnapshot(editor,"editor");
                 await editor.SmartSaveCheck(link);
                 log.Add("editor save/cancel/navigation=ok");
+                if (Environment.GetEnvironmentVariable("PANE_DESIGN_SYNC_BACKEND") == "webdav")
+                {
+                    var sync = SyncSample.Shared;
+                    var path = Path.Combine(Path.GetPathRoot(Store.DirectoryPath)!, "Examples", "Scripts", "format-text.py");
+                    var options = sync.Options with { SmartActions=true, SmartScripts=new() { ["example"]=path } };
+                    await sync.ApplyAsync(options, CancellationToken.None);
+                    var action = new SuperCustomAction("example","Format","code","open") { Arguments=$"-I \"{path}\" {{text}}", Target="pythonw.exe" };
+                    var rules = SuperSmartActions.Rules(enabled);
+                    rules[0] = rules[0] with { Actions=["custom:example","smart:compact"] };
+                    Store.Save(original with { SuperPanel=enabled with { SmartRules=rules, CustomActions=[action] }, SyncOptions=options });
+                    editor.SmartSyncPreview();
+                    await Task.Delay(450);
+                    editor.SmartPosition(true);
+                    await Task.Delay(300);
+                    await SmartSnapshot(editor,"smart-sync");
+                    await editor.CheckSmartSync(sync, path);
+                    log.Add("smart sync interaction=ok");
+                    if (sync.Library != null)
+                    {
+                        editor.SmartSyncPreview(data:true);
+                        await Task.Delay(450);
+                    }
+                    await editor.CheckLocalDav();
+                    await SmartSnapshot(editor,"dav-setup");
+                    log.Add("smart sync settings=demo");
+                }
             }
         }
 
@@ -193,29 +219,79 @@ namespace Pane.Views
             Render(true);
         }
 
+        internal void SmartSyncPreview(bool data=false)
+        {
+            if (data)
+            {
+                syncEditing=syncOnlySmart=true;
+                syncPick=SyncBackendKind.WebDav;
+                ShowSection("data");
+                return;
+            }
+            ShowSection("superpanel");
+            smartPageOpen=true;
+            smartDraft=null;
+            Render(true);
+        }
+
         internal void SmartPosition(bool bottom=false)
         {
             navItems.Find(i=>ReferenceEquals(i.Tag,current))?.StartBringIntoView(new BringIntoViewOptions { AnimationDesired=false, VerticalAlignmentRatio=0.65 });
             if (bottom) Scroller.ChangeView(null,Scroller.ScrollableHeight,null,true);
         }
 
+        static T? FindSmart<T>(DependencyObject node, string id) where T : FrameworkElement
+        {
+            if (node is T element && AutomationProperties.GetAutomationId(element)==id) return element;
+            for (int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
+                if (FindSmart<T>(VisualTreeHelper.GetChild(node,i), id) is { } found) return found;
+            return null;
+        }
+
+        async Task InvokeSmart(string id)
+        {
+            var button=FindSmart<Button>(Body,id) ?? throw new Exception("button missing: "+id);
+            var peer = new ButtonAutomationPeer(button);
+            ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+            await Task.Delay(480);
+        }
+
+        internal async Task CheckLocalDav()
+        {
+            var toggle = FindSmart<Controls.PaneSwitch>(Body,"sync-local-dav") ?? throw new Exception("local mode missing");
+            toggle.Click();
+            await Task.Delay(500);
+            if (!syncLocalDav || syncDavUser!="" || syncDavPw!="" || syncDavUrl!="") throw new Exception("local mode retained remote fields");
+        }
+
+        internal async Task CheckSmartSync(ISyncService sync, string path)
+        {
+            if (sync.Library == null)
+            {
+                await InvokeSmart("smart-sync-setup");
+                if (current.Id!="data" || syncPick!=SyncBackendKind.WebDav || !syncOnlySmart) throw new Exception("setup routing");
+                return;
+            }
+            async Task Flip(string id,bool before)
+            {
+                var toggle = FindSmart<Controls.PaneSwitch>(Body,id);
+                if (toggle == null || !toggle.IsEnabled || toggle.IsOn!=before) throw new Exception("switch state: "+id);
+                toggle.Click();
+                await Task.Delay(550);
+            }
+            await Flip("smart-script-example",true);
+            if (sync.Options.SmartScripts!=null) throw new Exception("script revoke");
+            await Flip("smart-script-example",false);
+            if (sync.Options.SmartScripts?.GetValueOrDefault("example")!=path) throw new Exception("script authorize");
+            await Flip("smart-sync",true);
+            if (sync.Options.SyncSmart || FindSmart<Controls.PaneSwitch>(Body,"smart-script-example")!=null) throw new Exception("sync off");
+            await Flip("smart-sync",false);
+            if (!sync.Options.SyncSmart || FindSmart<Controls.PaneSwitch>(Body,"smart-script-example")?.IsOn!=true) throw new Exception("sync resume");
+        }
+
         internal async Task SmartSaveCheck(SuperSmartRule link)
         {
-            static Button? Find(DependencyObject node, string id)
-            {
-                if (node is Button b && AutomationProperties.GetAutomationId(b)==id) return b;
-                for (int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
-                    if (Find(VisualTreeHelper.GetChild(node,i), id) is { } found) return found;
-                return null;
-            }
-            async Task Invoke(string id)
-            {
-                var button=Find(Body,id) ?? throw new Exception("button missing: "+id);
-                var peer = new ButtonAutomationPeer(button);
-                ((IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
-                await Task.Delay(480);
-            }
-            await Invoke("SmartRuleSave");
+            await InvokeSmart("SmartRuleSave");
             var saved = app.Store.Current.SuperPanel.SmartRules;
             if (saved is not {Length:5} || saved[^1].Pattern!=link.Pattern || smartDraft!=null) throw new Exception("editor save");
             var disk = new SettingsStore(app.Store.DirectoryPath,app.Store.Defaults);
@@ -225,7 +301,7 @@ namespace Pane.Views
                 throw new Exception("editor persistence or test text leaked");
             EditSmart(link with { Name="cancel" },true);
             await Task.Delay(550);
-            await Invoke("SmartRuleCancel");
+            await InvokeSmart("SmartRuleCancel");
             if (app.Store.Current.SuperPanel.SmartRules![^1].Name!=link.Name || smartDraft!=null || smartSample!="") throw new Exception("editor cancel");
             Navigate(current);
             await Task.Delay(350);

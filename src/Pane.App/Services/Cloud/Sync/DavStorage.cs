@@ -14,15 +14,21 @@ internal sealed class DavStorage : ILibraryStorage
     readonly AuthenticationHeaderValue? authorization;
     static readonly XNamespace Dav = "DAV:";
     readonly Dictionary<string, (string Tag, byte[] Bytes)> cache = [];
-    internal DavStorage(string? url, string? user, string? password, bool weak, HttpMessageHandler? handler = null)
+    internal DavStorage(string? url, string? user, string? password, bool weak, HttpMessageHandler? handler = null, bool localLoopback = false)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps ||
+        // 只有用户明确选择的本机免密桥接允许 HTTP。禁用代理，不放行重定向或凭据。
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var address) ||
+            (localLoopback
+                ? address.Scheme != Uri.UriSchemeHttp || address.Host is not ("127.0.0.1" or "[::1]") ||
+                  !url.StartsWith("http://" + address.Host,StringComparison.OrdinalIgnoreCase) ||
+                  !address.IsLoopback || !string.IsNullOrEmpty(user) || !string.IsNullOrEmpty(password)
+                : address.Scheme != Uri.UriSchemeHttps) ||
             address.UserInfo.Length != 0 || address.Fragment.Length != 0 || address.Query.Length != 0)
             throw new LibraryError("dav_https");
         root = new Uri(address.AbsoluteUri.TrimEnd('/') + "/");
         this.weak = weak;
-        client = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }, disposeHandler: handler == null);
-        if (user != null) authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(user + ":" + password)));
+        client = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = !localLoopback }, disposeHandler: handler == null);
+        if (!string.IsNullOrEmpty(user)) authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(user + ":" + password)));
     }
     async Task<HttpResponseMessage> Send(string method, string path, CancellationToken ct, byte[]? bytes = null,
         string? noneMatch = null, string? match = null, int? depth = null)
@@ -49,7 +55,7 @@ internal sealed class DavStorage : ILibraryStorage
             {
                 using (reply)
                 {
-                    if (reply.Headers.Location == null) throw new LibraryError("dav_redirect");
+                    if (root.Scheme != Uri.UriSchemeHttps || reply.Headers.Location == null) throw new LibraryError("dav_redirect");
                     uri = new Uri(uri, reply.Headers.Location);
                 }
                 continue;

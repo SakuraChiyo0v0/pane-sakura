@@ -132,10 +132,9 @@ public sealed record SuperProgramRule(string Program, string Mode)
 }
 
 /// <summary>超级面板的选区规则。动作只存现有 Id，不存选区、捕获值或测试内容。</summary>
-public sealed record SuperSmartRule(string Id, string Name, string Kind)
+public sealed record SuperSmartRule(string Id, string Name, string Kind, bool Enabled = true)
 {
     public const int Limit = 64, PatternLimit = 512, ActionsLimit = 12;
-    public bool Enabled { get; init; } = true;
     public string? Pattern { get; init; }
     public string? Program { get; init; }
     public bool Stop { get; init; }

@@ -17,7 +17,7 @@ internal sealed partial class SyncService
     internal Func<HttpMessageHandler>? DavHandler { get; init; }
     public SyncLibrary? Library { get; private set; }
     public IReadOnlyList<SyncLibraryInfo> OtherLibraries { get; private set; } = [];
-    static SyncTarget Target(SyncOptions o) => new(o.Backend, o.FolderPath, o.DavUrl, o.DavUser, o.DavAllowWeakEtag);
+    static SyncTarget Target(SyncOptions o) => new(o.Backend, o.FolderPath, o.DavUrl, o.DavUser, o.DavAllowWeakEtag) { LocalLoopback = o.DavLoopback };
     static string Location(SyncTarget t) => t.Kind == SyncBackendKind.Folder ? t.FolderPath! : t.DavUrl + " " + t.DavUser;
     static string KeyFile(string id) => LibraryEnvelope.ValidId(id) ? "key-" + id + ".dpapi" : throw new LibraryError("library_mismatch");
     static string PasswordFile(SyncTarget t) => "dav-" + Convert.ToHexStringLower(SHA256.HashData(
@@ -51,7 +51,9 @@ internal sealed partial class SyncService
     ILibraryStorage Open(SyncTarget target, string? password = null) => target.Kind switch
     {
         SyncBackendKind.Folder => new FolderStorage(target.FolderPath, store.DirectoryPath),
-        SyncBackendKind.WebDav => new DavStorage(target.DavUrl,target.DavUser,password ?? secrets.Read(PasswordFile(target)),target.AllowWeakEtag,DavHandler?.Invoke()),
+        SyncBackendKind.WebDav => new DavStorage(target.DavUrl, target.DavUser,
+            password ?? (target.LocalLoopback ? null : secrets.Read(PasswordFile(target))),
+            target.AllowWeakEtag, DavHandler?.Invoke(), target.LocalLoopback),
         _ => throw new LibraryError("not_supported")
     };
     async Task StopWorker()
@@ -162,8 +164,12 @@ internal sealed partial class SyncService
         ct.ThrowIfCancellationRequested();
         await StopWorker();
         var options = Options with { Backend=target.Kind, LibraryId=id, Enabled=true, RememberKey=remember, DavAllowWeakEtag=target.AllowWeakEtag };
+        // 文件授权只属于当前设备上的这个库。
+        if (Options.LibraryId != id) options = options with { SmartActions=false, SmartScripts=null };
+        if (target.InitialSelection is {} selected)
+            options = options with { Settings=selected.Settings, Usage=selected.Usage, Notes=selected.Notes, SmartActions=selected.SmartActions };
         options = target.Kind == SyncBackendKind.Folder ? options with { FolderPath=target.FolderPath } :
-            options with { DavUrl=target.DavUrl, DavUser=target.DavUser };
+            options with { DavUrl=target.DavUrl, DavUser=target.DavUser, DavLoopback=target.LocalLoopback };
         if (target.Kind == SyncBackendKind.WebDav && password != null) secrets.Write(PasswordFile(target),password);
         var path = journals.PathFor(target.Kind,id);
         if (overwrite)
@@ -207,14 +213,15 @@ internal sealed partial class SyncService
     public Task<CloudResult> UpdateLocationAsync(SyncTarget target, string? davPassword, CancellationToken ct) => Operation(async () =>
     {
         var o = Options; string id = o.LibraryId ?? throw new LibraryError("library_mismatch");
-        string? password = davPassword ?? (target.Kind == SyncBackendKind.WebDav ? secrets.Read(PasswordFile(target)) : null);
+        string? password = davPassword ?? (target.Kind == SyncBackendKind.WebDav && !target.LocalLoopback ? secrets.Read(PasswordFile(target)) : null);
         using var storage = Open(target,password);
         if ((await LibraryEnvelope.Read(storage,id,ct)).Count == 0) throw new LibraryError("library_mismatch");
         await CheckWrites(storage,target,ct);
         await StopWorker();
         if (password != null && target.Kind == SyncBackendKind.WebDav) secrets.Write(PasswordFile(target),password);
         store.UpdateFromSync(s => s with { SyncOptions=o with { Backend=target.Kind, FolderPath=target.FolderPath ?? o.FolderPath,
-            DavUrl=target.DavUrl ?? o.DavUrl, DavUser=target.DavUser ?? o.DavUser, DavAllowWeakEtag=target.AllowWeakEtag } });
+            DavUrl=target.DavUrl ?? o.DavUrl, DavUser=target.Kind == SyncBackendKind.WebDav ? target.DavUser : o.DavUser,
+            DavLoopback=target.Kind == SyncBackendKind.WebDav && target.LocalLoopback, DavAllowWeakEtag=target.AllowWeakEtag } });
         if (o.Backend == SyncBackendKind.WebDav && PasswordFile(Target(o)) != PasswordFile(target)) secrets.Write(PasswordFile(Target(o)),null);
     },ct);
     public Task<CloudResult> ForgetLibraryAsync(CancellationToken ct) => Operation(async () =>
@@ -222,7 +229,7 @@ internal sealed partial class SyncService
         var o = Options; string id = o.LibraryId ?? throw new LibraryError("library_mismatch");
         if (!LibraryEnvelope.ValidId(id) || o.Backend == SyncBackendKind.Cloud) throw new LibraryError("library_mismatch");
         await StopWorker();
-        store.UpdateFromSync(s => s with { SyncOptions=o with { Enabled=false, LibraryId=null } });
+        store.UpdateFromSync(s => s with { SyncOptions=o with { Enabled=false, LibraryId=null, SmartActions=false, SmartScripts=null } });
         ClearFreeKey(); Library = null; OtherLibraries = [];
         secrets.Write(KeyFile(id),null);
         if (o.Backend == SyncBackendKind.WebDav) secrets.Write(PasswordFile(Target(o)),null);
@@ -292,14 +299,17 @@ internal sealed partial class SyncService
                     Library = new(info,target,Location(target),o.RememberKey,o.DavAllowWeakEtag);
                     OtherLibraries = libraryList.Where(l => l.Id != id).ToArray();
                     var j = journals.Load(file,LibraryEnvelope.KeyId(key));
-                    var files = new FileSyncBackend(storage,id,device,key,j,file);
+                    var files = new FileSyncBackend(storage,id,device,key,j,file) { KeepActive=o.SyncSmart };
                     backend = DecorateBackend?.Invoke(files) ?? files;
                     LastSuccessAt = j.LastSuccess;
                     Status(SyncState.Syncing);
                     var envelopes = await LibraryEnvelope.Read(storage,id,ct);
                     if (envelopes.Count == 0) throw new LibraryError("library_missing");
                     await LibraryEnvelope.RetireOld(storage,id,envelopes,ct);
-                    bool initial = !j.Initialized || j.SettingsEnabled != o.Settings || j.NotesEnabled != NotesEnabled(o) || j.UsageEnabled != o.Usage;
+                    var selection = smart.Selection();
+                    if (SmartActionsCategory.OutOfScope(j,o,selection)) await files.ReconcilePendingAsync(ct);
+                    bool initial = !j.Initialized || j.SettingsEnabled != o.Settings || j.NotesEnabled != NotesEnabled(o) || j.UsageEnabled != o.Usage ||
+                        j.SmartEnabled != o.SyncSmart || j.ScriptSelection != selection;
                     if (j.Pending != null) await Exchange(j,key,device,o,true,ct);
                     if (initial) await Initial(j,id,key,device,o,ct);
                     await Exchange(j,key,device,o,initial || now != null,ct);

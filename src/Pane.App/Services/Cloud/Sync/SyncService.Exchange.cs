@@ -102,6 +102,7 @@ internal sealed partial class SyncService
 
     async Task<bool> Initial(SyncJournal j,string owner,byte[] key,string device,SyncOptions options,CancellationToken ct)
     {
+        var selection = smart.Selection();
         var cloud = new List<JsonObject>();
         string? checkpoint = null;
         long? cloudCursor = null;
@@ -175,7 +176,7 @@ internal sealed partial class SyncService
         {
             var id = (string)wire["id"]!;
             var c = (string)wire["c"]!;
-            if (mode == SyncMergeChoice.UseLocal && Enabled(c,options))
+            if (mode == SyncMergeChoice.UseLocal && Enabled(c,options) && c != SmartActionsCategory.Category)
             {
                 if (IsFree)
                 {
@@ -211,6 +212,8 @@ internal sealed partial class SyncService
         Apply(j,patch,options,own);
         ct.ThrowIfCancellationRequested();
         j.NotesEnabled = NotesEnabled(options);
+        j.SmartEnabled = options.SyncSmart;
+        j.ScriptSelection = selection;
         j.ClipboardEnabled = ClipboardEnabled(options); j.SettingsEnabled = options.Settings; j.UsageEnabled = options.Usage;
         j.ClipboardFilesEnabled = j.ClipboardEnabled && options.ClipScope == ClipSyncScope.TextAndImages;
         j.KeyId = IsFree ? LibraryEnvelope.KeyId(key) : CloudKeys.Check(key);
@@ -258,6 +261,7 @@ internal sealed partial class SyncService
     {
         string id = (string)wire["id"]!;
         string category = (string)wire["c"]!;
+        if (category == SmartActionsCategory.Category && (!IsFree || !options.SyncSmart)) return;
         if (IsFree && (category is "clip" or "cliptags" or "control" ||
             category is "notes" or "settings" or "usage" && !Enabled(category,options))) return;
         var old = j.Records.GetValueOrDefault(id);
@@ -322,6 +326,8 @@ internal sealed partial class SyncService
     }
     void Apply(SyncJournal j,JsonObject patch,SyncOptions options,string own)
     {
+        foreach (var category in categories.Values)
+            if (category.Enabled(options)) category.Apply(j);
         if (patch.Count > 0)
             store.UpdateFromSync(current =>
             {
@@ -371,6 +377,8 @@ internal sealed partial class SyncService
         bool Eligible(SyncRecord r)
         {
             if(!r.Dirty || !Enabled(r.Category,options) || oversized.Contains(r))return false;
+            if (categories.TryGetValue(r.Category,out var category) && !category.CanSend(r)) return false;
+            if (options.SyncSmart && r.Category == "settings" && (string?)r.Body?["k"] == "SuperPanel.CustomActions") return false;
             if(r.Category=="clip" && r.Body!=null && (options.ClipScope==ClipSyncScope.Text && (string?)r.Body["kind"]=="Image" ||
                 r.LocalProgram!=null && options.ExcludedApps?.Contains(r.LocalProgram,StringComparer.OrdinalIgnoreCase)==true))return false;
             return r.Category!="usage" || forceUsage || Environment.TickCount64>=Interlocked.Read(ref usageDue);

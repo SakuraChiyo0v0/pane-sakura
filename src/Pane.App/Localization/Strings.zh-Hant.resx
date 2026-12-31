@@ -1908,18 +1908,18 @@
   <data name="Settings_Sync_BackendWebDav" xml:space="preserve"><value>WebDAV</value></data>
   <data name="Settings_Sync_BackendCloudDescription" xml:space="preserve"><value>使用 Pane 帳號同步，支援剪貼簿，需要會員</value></data>
   <data name="Settings_Sync_BackendFolderDescription" xml:space="preserve"><value>免費，無需帳號。透過 OneDrive、堅果雲、阿里雲盤等雲端硬碟用戶端的本機資料夾同步</value></data>
-  <data name="Settings_Sync_BackendWebDavDescription" xml:space="preserve"><value>免費，無需帳號。直接連線堅果雲、Nextcloud、Alist 等 HTTPS WebDAV 服務</value></data>
+  <data name="Settings_Sync_BackendWebDavDescription" xml:space="preserve"><value>使用現有的 WebDAV 服務，支援 HTTPS 和本機免密連線。</value></data>
   <data name="Settings_Sync_BackendSwitching" xml:space="preserve"><value>目前正在使用「{0}」。連線新位置後自動切換，兩邊已同步的資料都保留</value></data>
   <data name="Settings_Sync_CloudInactive" xml:space="preserve"><value>「Pane 雲」能力已停用，請在「能力」中啟用後再使用</value></data>
   <data name="Settings_Sync_Folder" xml:space="preserve"><value>雲端硬碟資料夾同步</value></data>
   <data name="Settings_Sync_WebDav" xml:space="preserve"><value>WebDAV 同步</value></data>
   <data name="Settings_Sync_FreeOffDescription" xml:space="preserve"><value>未開啟。開啟後，內容在本機加密後才寫入，服務商無法讀取</value></data>
-  <data name="Settings_Sync_FreeNote" xml:space="preserve"><value>雲端硬碟資料夾和 WebDAV 只同步設定、使用記錄和備忘錄，不同步剪貼簿。同步不是備份：在一臺電腦上刪除的內容，其他電腦上也會刪除</value></data>
+  <data name="Settings_Sync_FreeNote" xml:space="preserve"><value>雲端硬碟資料夾和 WebDAV 支援同步智慧動作、設定、使用記錄和備忘錄，不同步剪貼簿。請保留重要內容的備份。</value></data>
   <data name="Settings_Sync_FolderPath" xml:space="preserve"><value>同步資料夾</value></data>
   <data name="Settings_Sync_FolderPathNone" xml:space="preserve"><value>尚未選擇。請選擇雲端硬碟用戶端同步的本機資料夾，如 OneDrive 資料夾</value></data>
   <data name="Settings_Sync_DavServer" xml:space="preserve"><value>WebDAV 伺服器</value></data>
   <data name="Settings_Sync_DavUrl" xml:space="preserve"><value>伺服器位址</value></data>
-  <data name="Settings_Sync_DavUrlDescription" xml:space="preserve"><value>以 https:// 開頭，指向給 Pane 使用的資料夾</value></data>
+  <data name="Settings_Sync_DavUrlDescription" xml:space="preserve"><value>填寫專用資料夾的 HTTPS 位址。本機免密服務可在下方開啟。</value></data>
   <data name="Settings_Sync_DavUser" xml:space="preserve"><value>使用者名稱</value></data>
   <data name="Settings_Sync_DavPassword" xml:space="preserve"><value>密碼</value></data>
   <data name="Settings_Sync_DavPasswordDescription" xml:space="preserve"><value>堅果雲等服務請填寫第三方應用密碼。密碼只儲存在本機</value></data>
@@ -1984,7 +1984,7 @@
   <data name="Settings_Sync_Error_FolderMissing" xml:space="preserve"><value>資料夾不存在或無法存取</value></data>
   <data name="Settings_Sync_Error_FolderDenied" xml:space="preserve"><value>無法寫入此資料夾，請檢查權限</value></data>
   <data name="Settings_Sync_Error_FolderInvalid" xml:space="preserve"><value>不能使用此資料夾，請選擇雲端硬碟用戶端同步的資料夾</value></data>
-  <data name="Settings_Sync_Error_DavHttps" xml:space="preserve"><value>伺服器位址須以 https:// 開頭</value></data>
+  <data name="Settings_Sync_Error_DavHttps" xml:space="preserve"><value>請使用 HTTPS 位址。本機免密連線只接受 HTTP 回環位址。</value></data>
   <data name="Settings_Sync_Error_DavAuth" xml:space="preserve"><value>使用者名稱或密碼錯誤</value></data>
   <data name="Settings_Sync_Error_DavNotFound" xml:space="preserve"><value>伺服器上找不到此位址，請檢查路徑</value></data>
   <data name="Settings_Sync_Error_DavUnsupported" xml:space="preserve"><value>此伺服器不支援同步所需的 WebDAV 操作</value></data>
@@ -3394,6 +3394,26 @@
   <data name="Json_Error_BadNumber" xml:space="preserve"><value>數字「{0}」的寫法不正確</value></data>
   <data name="Json_Error_BadWord" xml:space="preserve"><value>無法識別的內容「{0}」</value></data>
   <data name="Json_Truncated" xml:space="preserve"><value>結果較長，僅顯示前 {0} 字元，複製時為完整內容</value></data>
+  <data name="Smart_Sync" xml:space="preserve"><value>跨裝置同步</value></data>
+  <data name="Smart_Setup" xml:space="preserve"><value>設定同步</value></data>
+  <data name="Smart_SetupHint" xml:space="preserve"><value>使用現有的 WebDAV 或雲端硬碟資料夾，只同步智慧動作。</value></data>
+  <data name="Smart_Only" xml:space="preserve"><value>只同步智慧動作</value></data>
+  <data name="Smart_OnlyHint" xml:space="preserve"><value>僅同步通用規則和動作名稱、圖示。指令碼需在每臺電腦上單獨允許。</value></data>
+  <data name="Smart_SyncHint" xml:space="preserve"><value>同步通用規則和動作名稱、圖示。程式位置和啟動參數留在本機。</value></data>
+  <data name="Smart_LocalDav" xml:space="preserve"><value>本機免密連線</value></data>
+  <data name="Smart_LocalDavHint" xml:space="preserve"><value>僅用於本機 WebDAV，位址以 http://127.0.0.1 或 http://[::1] 開頭。</value></data>
+  <data name="Smart_ShareFile" xml:space="preserve"><value>允許同步指令碼 {0}</value></data>
+  <data name="Smart_Trust" xml:space="preserve"><value>只在可信的同步庫中開啟。其他有寫入權限的裝置可以更新這些指令碼。同步時不會執行指令碼。</value></data>
+  <data name="Smart_Order" xml:space="preserve"><value>規則順序</value></data>
+  <data name="Smart_Keep" xml:space="preserve"><value>保留本機</value></data>
+  <data name="Smart_Take" xml:space="preserve"><value>採用遠端</value></data>
+  <data name="Smart_Conflict" xml:space="preserve"><value>兩端都有修改，尚未覆寫。</value></data>
+  <data name="Smart_Paused" xml:space="preserve"><value>同步已暫停</value></data>
+  <data name="Smart_Unbound" xml:space="preserve"><value>請在本機設定要執行的動作。</value></data>
+  <data name="Smart_Unavailable" xml:space="preserve"><value>此指令碼暫時無法同步。請檢查檔案、權限和大小，恢復後會自動重試。</value></data>
+  <data name="Smart_Changed" xml:space="preserve"><value>內容或授權已變更，請重新檢查後再選擇。</value></data>
+  <data name="Smart_DataHint" xml:space="preserve"><value>同步通用規則和動作名稱、圖示。指令碼請在「超級面板 → 智慧動作」中逐一允許。</value></data>
+  <data name="Smart_LocalAddress" xml:space="preserve"><value>填寫本機 WebDAV 服務提供的完整位址，包括連接埠和資料夾。</value></data>
   <data name="Smart_Title" xml:space="preserve"><value>智慧動作</value></data>
   <data name="Smart_Description" xml:space="preserve"><value>根據選取的文字，在第二排顯示符合的動作。</value></data>
   <data name="Smart_Manage" xml:space="preserve"><value>管理規則</value></data>

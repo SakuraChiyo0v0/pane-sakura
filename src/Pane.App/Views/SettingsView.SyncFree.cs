@@ -17,7 +17,8 @@ public sealed partial class SettingsView
     // 表单状态：整页重建时靠这些字段留住输入
     bool syncEditing;                 // 已接入时点了「更改」/「重新输入」：显示位置表单
     string? syncFolder;               // 选好的文件夹
-    string syncDavUrl = "", syncDavUser = "", syncDavPw = "";
+    string syncDavUrl = "", syncDavUser = "", syncDavPw = "", syncAlternateUrl = "";
+    bool syncOnlySmart, syncLocalDav;
     bool syncDavFilled;               // WebDAV 表单已从设置预填过
     SyncTarget? syncTarget;           // 检测过的位置
     SyncProbe? syncProbe;
@@ -33,10 +34,11 @@ public sealed partial class SettingsView
 
     void SyncFormReset()
     {
+        syncOnlySmart = syncLocalDav = false;
         syncEditing = syncProbing = syncWeakOk = syncForgot = syncChangeOpen = syncDavFilled = false;
         syncFolder = syncLibPick = syncArmed = syncError = null;
         syncTarget = null; syncProbe = null;
-        syncDavPw = syncPass = syncPass2 = syncPassOld = "";
+        syncAlternateUrl = syncDavPw = syncPass = syncPass2 = syncPassOld = "";
         syncRemember = true;
     }
 
@@ -75,6 +77,8 @@ public sealed partial class SettingsView
     void RenderFreeSetup(List<FrameworkElement> rows, ISyncService sync, SyncBackendKind kind, SyncLibrary? current)
     {
         var o = sync.Options;
+        if (current == null)
+            rows.Add(Row(Strings.Smart_Only, Strings.Smart_OnlyHint, Switch(syncOnlySmart, v => { syncOnlySmart = v; Later(0); })));
         if (kind == SyncBackendKind.Folder)
         {
             var path = syncFolder ?? o.FolderPath;
@@ -97,15 +101,32 @@ public sealed partial class SettingsView
         }
         else
         {
-            if (!syncDavFilled) { syncDavUrl = o.DavUrl ?? ""; syncDavUser = o.DavUser ?? ""; syncDavFilled = true; }
-            rows.Add(Row(Strings.Settings_Sync_DavUrl, Strings.Settings_Sync_DavUrlDescription, Wrap(AcField(syncDavUrl, "https://dav.example.com/dav/Pane/", 300, v => { syncDavUrl = v; syncProbe = null; }))));
-            rows.Add(Row(Strings.Settings_Sync_DavUser, null, Wrap(AcField(syncDavUser, "name@example.com", 300, v => { syncDavUser = v; syncProbe = null; }))));
+            if (!syncDavFilled) { syncDavUrl = o.DavUrl ?? ""; syncDavUser = o.DavUser ?? ""; syncLocalDav = o.DavLoopback; syncDavFilled = true; }
+            string example = syncLocalDav ? "http://127.0.0.1:8080/Pane/" : "https://dav.example.com/dav/Pane/";
+            rows.Add(Row(Strings.Settings_Sync_DavUrl, syncLocalDav ? Strings.Smart_LocalAddress : Strings.Settings_Sync_DavUrlDescription,
+                Wrap(AcField(syncDavUrl, example, 300, v => { syncDavUrl = v; syncProbe = null; }))));
+            var local = Switch(syncLocalDav, v =>
+            {
+                // 切换模式时保留各自填写的地址，不把旧地址当作新模式的示例。
+                if (syncDavUrl.Length == 0 || syncDavUrl.TrimStart().StartsWith(v ? "https://" : "http://", StringComparison.OrdinalIgnoreCase))
+                    (syncDavUrl,syncAlternateUrl) = (syncAlternateUrl,syncDavUrl);
+                syncLocalDav = v;
+                syncDavUser = syncDavPw = "";
+                syncError = null;
+                syncProbe = null;
+                Later(0);
+            });
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(local,"sync-local-dav");
+            rows.Add(Row(Strings.Smart_LocalDav, Strings.Smart_LocalDavHint, local));
+            if (!syncLocalDav) rows.Add(Row(Strings.Settings_Sync_DavUser, null, Wrap(AcField(syncDavUser, "name@example.com", 300, v => { syncDavUser = v; syncProbe = null; }))));
             void Connect()
             {
-                if (syncDavUrl.Trim().Length == 0 || syncDavUser.Trim().Length == 0 || syncDavPw.Length == 0) { syncError = Strings.Settings_Sync_FillAll; Later(0); return; }
-                _ = ProbeSync(sync, new(SyncBackendKind.WebDav, DavUrl: syncDavUrl.Trim(), DavUser: syncDavUser.Trim()), syncDavPw);
+                if (syncDavUrl.Trim().Length == 0 || (!syncLocalDav && (syncDavUser.Trim().Length == 0 || syncDavPw.Length == 0)))
+                { syncError = syncLocalDav ? Strings.Smart_LocalDavHint : Strings.Settings_Sync_FillAll; Later(0); return; }
+                _ = ProbeSync(sync, new(SyncBackendKind.WebDav, DavUrl: syncDavUrl.Trim(), DavUser: syncLocalDav ? null : syncDavUser.Trim())
+                    { LocalLoopback=syncLocalDav }, syncLocalDav ? null : syncDavPw);
             }
-            rows.Add(Row(Strings.Settings_Sync_DavPassword, Strings.Settings_Sync_DavPasswordDescription, AcPassword(syncDavPw, "", 300, v => { syncDavPw = v; syncProbe = null; }, Connect)));
+            if (!syncLocalDav) rows.Add(Row(Strings.Settings_Sync_DavPassword, Strings.Settings_Sync_DavPasswordDescription, AcPassword(syncDavPw, "", 300, v => { syncDavPw = v; syncProbe = null; }, Connect)));
             if (syncProbe is null)
             {
                 var actions = new List<FrameworkElement>();
@@ -133,7 +154,8 @@ public sealed partial class SettingsView
             return;
         }
         target = target with { AllowWeakEtag = !probe.ConditionalWrite };
-        string? password = kind == SyncBackendKind.WebDav ? syncDavPw : null;
+        string? password = kind == SyncBackendKind.WebDav && !syncLocalDav ? syncDavPw : null;
+        if (current == null && syncOnlySmart) target = target with { InitialSelection=new(false, false, false, true) };
 
         if (probe.Libraries.Count == 0) { RenderFreeCreate(rows, sync, target, password); return; }
         if (probe.Libraries.Count > 1 && syncLibPick is null)
@@ -183,6 +205,11 @@ public sealed partial class SettingsView
         var overwrite = SyncArmedButton("overwrite", Strings.Settings_Sync_JoinOverwrite, Strings.Settings_Sync_JoinOverwriteConfirm, () => Join(SyncJoinChoice.Overwrite));
         var merge = RowPrimary(Strings.Settings_Sync_JoinMerge, () => Join(SyncJoinChoice.Merge));
         Enable(merge, !syncBusy);
+        if (target.InitialSelection?.SmartActions == true)
+        {
+            rows.Add(Row(Strings.Settings_Sync_JoinChoice, Strings.Smart_OnlyHint, SyncCancel(), merge));
+            return;
+        }
         rows.Add(Row(Strings.Settings_Sync_JoinChoice, syncArmed == "overwrite" ? Strings.Settings_Sync_JoinOverwriteWarning : Strings.Settings_Sync_JoinChoiceDescription,
             SyncCancel(), overwrite, merge));
     }
@@ -288,6 +315,7 @@ public sealed partial class SettingsView
                     SyncFormReset();
                     syncEditing = true;
                     syncTarget = lib.Target;
+                    syncLocalDav = lib.Target.LocalLoopback;
                     syncDavUrl = lib.Target.DavUrl ?? ""; syncDavUser = lib.Target.DavUser ?? ""; syncDavFilled = true;
                     syncFolder = lib.Target.FolderPath;
                     syncWeakOk = lib.WeakEtag;
@@ -297,6 +325,7 @@ public sealed partial class SettingsView
                 })));
 
         if (!o.Enabled) return;
+        rows.Add(SmartSyncSwitch(sync, inData:true));
         rows.Add(Row(Strings.Settings_Sync_Settings, Strings.Settings_Sync_SettingsDescription, Switch(o.Settings, v => Apply(x => x with { Settings = v }))));
         rows.Add(Row(Strings.Settings_Sync_Usage, Strings.Settings_Sync_UsageDescription, Switch(o.Usage, v => Apply(x => x with { Usage = v }))));
         if (ModuleGate.On(ModuleIds.Memo)) rows.Add(Row(Strings.Settings_Sync_Notes, Strings.Settings_Sync_NotesDescription, Switch(o.Notes, v => Apply(x => x with { Notes = v }))));
@@ -441,6 +470,7 @@ public sealed partial class SettingsView
         "folder_missing" => Strings.Settings_Sync_Error_FolderMissing,
         "folder_denied" => Strings.Settings_Sync_Error_FolderDenied,
         "folder_invalid" => Strings.Settings_Sync_Error_FolderInvalid,
+        "smart_changed" => Strings.Smart_Changed,
         "dav_https" => Strings.Settings_Sync_Error_DavHttps,
         "dav_auth" => Strings.Settings_Sync_Error_DavAuth,
         "dav_not_found" => Strings.Settings_Sync_Error_DavNotFound,

@@ -28,6 +28,16 @@ public sealed partial class SettingsView
     bool syncBusy;
     SyncBackendKind? syncPick;   // 「同步方式」分段当前选的（还没切过去时只是在看那一种的表单）
 
+    void ObserveSync(ISyncService sync)
+    {
+        if (!ReferenceEquals(syncHooked, sync))
+        {
+            if (syncHooked != null) syncHooked.Changed -= OnSyncChanged;
+            sync.Changed += OnSyncChanged;
+            syncHooked = sync;
+        }
+    }
+
     void RenderSync()
     {
         bool cloudOn = app.Modules.IsActive(ModuleIds.Cloud);
@@ -37,12 +47,7 @@ public sealed partial class SettingsView
         var sync = (signedIn ? app.Sync : null) ?? FreeSync ?? (Environment.GetEnvironmentVariable("PANE_DEMO") == "1" ? SyncSample.Shared : null);
         bool choose = sync != null && sync.Backends.Count > 1;
         if (!choose && !cloudOn) return;
-        if (sync != null && !ReferenceEquals(syncHooked, sync))
-        {
-            if (syncHooked != null) syncHooked.Changed -= OnSyncChanged;
-            sync.Changed += OnSyncChanged;
-            syncHooked = sync;
-        }
+        if (sync != null) ObserveSync(sync);
 
         var rows = new List<FrameworkElement>();
         var pick = choose ? syncPick ?? sync!.Options.Backend : SyncBackendKind.Cloud;
@@ -78,7 +83,9 @@ public sealed partial class SettingsView
         return SwapText("sync-backend", Row(Strings.Settings_Sync_Backend, desc, Seg(options, pick.ToString(), v =>
         {
             syncPick = Enum.Parse<SyncBackendKind>(v);
+            bool onlySmart = syncOnlySmart && syncPick != SyncBackendKind.Cloud;
             SyncFormReset();
+            syncOnlySmart = onlySmart;
             Later();
         }, swap: "sync-backend")));
     }
@@ -251,7 +258,7 @@ public sealed partial class SettingsView
         return first;
     }
 
-    void OnSyncChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() => { if (current.Id == "data") Later(0); });
+    void OnSyncChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() => { if (current.Id == "data" || smartPageOpen && smartDraft == null) Later(0); });
 
     FrameworkElement SyncNowButton(ISyncService sync)
     {

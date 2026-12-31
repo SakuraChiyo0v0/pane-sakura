@@ -422,11 +422,12 @@ public sealed partial class SettingsView
         FrameworkElement CustomRow(SuperCustomAction c)
         {
             var scenes = string.Join("、", new[] { (SuperScene.Text, Strings.Settings_Super_SceneText), (SuperScene.File, Strings.Settings_Super_SceneFile), (SuperScene.Home, Strings.Settings_Super_SceneHome) }.Where(x => c.Scenes.HasFlag(x.Item1)).Select(x => x.Item2));
-            return ListRow(ListRowIcon(SuperActionIcon.Create(SuperActionCatalog.CustomGlyph(c), c.IconPath, 16, IconProto.Foreground)), Text(c.Name, LabelProto), string.Format(Strings.Settings_Super_CustomRow, (object?)SuperActionCatalog.CustomDetail(c), (object?)scenes), false,
+            return ListRow(ListRowIcon(SuperActionIcon.Create(SuperActionCatalog.CustomGlyph(c), c.IconPath, 16, IconProto.Foreground)), Text(c.Name, LabelProto), c.IsValid ? string.Format(Strings.Settings_Super_CustomRow, (object?)SuperActionCatalog.CustomDetail(c), (object?)scenes) : Strings.Smart_Unbound, false,
                 IconButton("pencil", Strings.Common_Edit, () => EditSuperCustom(c, null)),
                 IconButton("close", Strings.Settings_Super_DeleteCustom, () => { DeleteSuperCustom(c.Id); Render(); }));
         }
-        foreach (var c in p.CustomActions.Where(c => c is not null && c.IsValid))
+        foreach (var c in p.CustomActions.Where(c => c is not null && (c.IsValid ||
+            c.Kind == SuperCustomAction.Open && c.Target == null && !string.IsNullOrWhiteSpace(c.Name))))
         {
             // 编辑中的那一条换成编辑器；收起时收回成这一条（按收起那一刻的设置现建，存过就是新名字）
             var id = c.Id;

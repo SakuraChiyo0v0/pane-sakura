@@ -381,6 +381,9 @@ internal static partial class Program
     }
     static async Task RunTests(string[] args)
     {
+        if (args is ["--smart-auto"]) { await SmartSyncTests(automatic:true); return; }
+        if (args is ["--smart-sync"]) { await SmartSyncTests(); return; }
+        if (args is ["--free-sync"]) { await FreeSyncTests(); return; }
         if (args is ["--live-187",var binary187,var plans187]) { await Live(binary187,plans187,files187:true); return; }
         if (args is ["--signed-peer-187",var signedDir]) { await SignedPeer187(signedDir); return; }
         if (args is ["--peer-187",var lanRoot,var lanScenario]) { await LanPeer187(lanRoot,lanScenario); return; }
@@ -475,6 +478,7 @@ internal static partial class Program
             merged.HomeTools!.SequenceEqual(["memo"]) && merged.CustomActions.Single().Target == incomingPanel.CustomActions[0].Target,
             "三个场景与快捷动作目标跨机同步");
         await FreeSyncTests();
+        await SmartSyncTests();
         await SensitiveSync200Tests();
         await Vault106SyncTests();
         await Memo105SyncTests();

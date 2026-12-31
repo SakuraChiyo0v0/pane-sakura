@@ -226,6 +226,11 @@ public sealed class SettingsStore
         using(var stream=new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None)) {
             JsonSerializer.Serialize(stream,value,SettingsJson.Default.PaneSettings); stream.Flush(true);
         }
+        ReplaceFile(temp,path);
+        Current=value;
+    }
+    internal static void ReplaceFile(string temp,string path)
+    {
         // Windows 上文件被短暂占用时可能拒绝替换。只重试原子移动，失败时保留原配置并上报。
         for (int attempt = 0; ; ++attempt)
         {
@@ -236,7 +241,6 @@ public sealed class SettingsStore
                 System.Threading.Thread.Sleep(8 << attempt);
             }
         }
-        Current=value;
     }
     static AiImageAction[]? NormalizeImageActions(AiImageAction[]? actions)
     {

@@ -9,6 +9,8 @@ internal interface ISyncCategory
     string Name { get; }
     bool Enabled(SyncOptions options);
     void Capture(SyncJournal journal,byte[] key,string device);
+    bool CanSend(SyncRecord record) => true;
+    void Apply(SyncJournal journal) { }
     Task<JsonObject> Encode(string id,SyncRecord record,byte[] key,CancellationToken ct);
     Task Receive(SyncJournal journal,JsonObject wire,byte[] key,bool initial,CancellationToken ct);
     void Rejected(SyncJournal journal,JsonObject rejection);

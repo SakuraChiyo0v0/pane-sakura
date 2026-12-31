@@ -29,6 +29,10 @@ internal sealed class SyncRecord
     }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NoteBaseHash { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonObject? SmartIncoming { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SmartConflict { get; set; }
     public long DeletedAt { get; set; }
     public string? LocalProgram { get; set; }
     public bool DeleteFirst { get; set; }
@@ -47,6 +51,8 @@ internal sealed class SyncJournal
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Overwrite { get; set; }
     public bool NotesEnabled { get; set; }
+    public bool SmartEnabled { get; set; }
+    public string? ScriptSelection { get; set; }
     public bool SettingsEnabled { get; set; }
     public long LauncherSwitchesRestoredAt { get; set; }
     public bool ClipboardEnabled { get; set; }
@@ -68,7 +74,7 @@ internal sealed class SyncJournal
             JsonSerializer.Serialize(stream, this, JournalJson.Default.SyncJournal);
             stream.Flush(true);
         }
-        File.Move(file + ".tmp", file, true);
+        SettingsStore.ReplaceFile(file + ".tmp", file);
     }
 }
 
@@ -110,6 +116,8 @@ internal static class SyncData
             else flat[path] = value?.DeepClone();
         }
         Walk("", JsonSerializer.SerializeToNode(settings, SettingsJson.Default.PaneSettings));
+        // 独立同步时，旧的整池字段不能把执行路径带到另一台设备。
+        if (settings.SyncOptions.SyncSmart) flat.Remove("SuperPanel.CustomActions");
         return flat;
     }
     internal static bool InheritedField(string path, PaneSettings settings)
@@ -149,7 +157,7 @@ internal static class SyncData
         var root = JsonSerializer.SerializeToNode(current, SettingsJson.Default.PaneSettings)!.AsObject();
         foreach (var (path, value) in patch)
         {
-            if (IsLocal(path)) continue;
+            if (IsLocal(path) || current.SyncOptions.SyncSmart && path == "SuperPanel.CustomActions") continue;
             var names = path.Split('.');
             var parent = root;
             foreach (string name in names[..^1])

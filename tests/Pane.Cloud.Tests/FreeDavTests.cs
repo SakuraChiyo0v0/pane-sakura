@@ -21,19 +21,21 @@ internal static partial class Program
         readonly Dictionary<string,byte[]> files=[];
         readonly HashSet<string> folders=["/dav"];
         readonly HashSet<int> statuses=[];
-        internal bool Weak, BadProperty;
+        readonly bool local;
+        internal bool Weak, BadProperty, SawAuthorization;
         internal string? RedirectTo;
         internal int NextStatus, FailCommit;
         internal int Probes => files.Keys.Count(k=>k.Contains(".probe-"));
         internal bool Seen(int status)=>statuses.Contains(status);
         internal string Url { get; }
-        internal DavFixture()
+        internal DavFixture(bool local = false)
         {
+            this.local=local;
             using var rsa=RSA.Create(2048);
             var request=new CertificateRequest("CN=localhost",rsa,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
             using var issued=request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1),DateTimeOffset.UtcNow.AddHours(1));
             cert=X509CertificateLoader.LoadPkcs12(issued.Export(X509ContentType.Pfx),null,X509KeyStorageFlags.UserKeySet);
-            listener.Start(); Url=$"https://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/dav/";
+            listener.Start(); Url=$"{(local ? "http" : "https")}://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/dav/";
             server=Serve();
         }
         internal HttpMessageHandler Handler()=>new HttpClientHandler { AllowAutoRedirect=false, UseProxy=false,
@@ -53,10 +55,10 @@ internal static partial class Program
             while(!stop.IsCancellationRequested)
             {
                 using var peer=await listener.AcceptTcpClientAsync(stop.Token);
-                using var ssl=new SslStream(peer.GetStream());
+                using Stream ssl=local ? peer.GetStream() : new SslStream(peer.GetStream());
                 try
                 {
-                    await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate=cert },stop.Token);
+                    if (ssl is SslStream secure) await secure.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate=cert },stop.Token);
                     var start=(await Line(ssl,stop.Token)).Split(' ');
                     if(start.Length<2) continue;
                     var h=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -64,6 +66,7 @@ internal static partial class Program
                     {
                         int colon=line.IndexOf(':'); h[line[..colon]]=line[(colon+1)..].Trim();
                     }
+                    SawAuthorization |= h.ContainsKey("Authorization");
                     byte[] body=new byte[int.Parse(h.GetValueOrDefault("Content-Length","0"))];
                     await ssl.ReadExactlyAsync(body,stop.Token);
                     string path=Uri.UnescapeDataString(start[1]).TrimEnd('/'), extra="";

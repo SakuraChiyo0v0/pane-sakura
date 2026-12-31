@@ -11,6 +11,7 @@
     <PackageReference Include="NSec.Cryptography" Version="25.4.0" />
     <Compile Include="$(AppSource)/Contracts/FileTransfer.cs" />
     <Compile Include="$(AppSource)/Services/QrCode.cs" />
+    <Compile Include="$(AppSource)/Services/SmartScript.cs" />
     <Compile Include="$(AppSource)/Services/Updates/*.cs;$(AppSource)/Services/Setup/SetupFiles.cs;$(AppSource)/Services/Setup/PayloadPatch.cs" />
     <Compile Include="../Pane.App.Tests/UpdateServer.cs" />
     <Content Include="$(AppSource)/Services/Launcher/Data/pinyin.tsv" Link="LauncherData/pinyin.tsv" CopyToOutputDirectory="PreserveNewest" />

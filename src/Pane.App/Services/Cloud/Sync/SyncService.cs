@@ -7,6 +7,7 @@ namespace Pane.Services.Cloud;
 internal sealed partial class SyncService : ISyncService, IClipboardCloud, IAsyncDisposable
 {
     readonly SettingsStore store;
+    readonly SmartActionsCategory smart;
     AccountService? cloudAccount;
     AccountService account => cloudAccount ?? throw new OperationCanceledException();
     string file = "";
@@ -52,7 +53,8 @@ internal sealed partial class SyncService : ISyncService, IClipboardCloud, IAsyn
         clipboard = Pane.Services.Clipboard.ClipboardCloudLink.For(store);
         this.notes = notes;
         if (notes != null) notes.Changed += NotesChanged;
-        categories = (extensions ?? []).Concat(new[]{"clip","cliptags","control"}.Select(c=>new ClipboardCategory(this,c))).Append(new NotesCategory(this)).ToDictionary(c => c.Name);
+        smart = new SmartActionsCategory(store);
+        categories = (extensions ?? []).Append(smart).Concat(new[]{"clip","cliptags","control"}.Select(c=>new ClipboardCategory(this,c))).Append(new NotesCategory(this)).ToDictionary(c => c.Name);
         clipboard.Owner=()=>Options.Backend == SyncBackendKind.Cloud && activeToken != null ? cloudAccount?.SyncIdentity().Owner : null;
         clipboard.DeviceName=id=>OtherDevices.FirstOrDefault(d=>d.Id==id)?.Name;
         clipboard.Wake=()=>{if(Options.Clipboard)Wake();};
@@ -87,13 +89,14 @@ internal sealed partial class SyncService : ISyncService, IClipboardCloud, IAsyn
     void SettingsChanged(object? sender, EventArgs args)
     {
         SelectWorker();
-        lock(gate) if (run != null && Options.Settings)
+        lock(gate) if (run != null && (Options.Settings || Options.SyncSmart))
         {
             var current = store.Current;
             if (observed != null && !ReferenceEquals(observed,current))
             {
-                edits.Enqueue((observed,current,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
-                settingsTimer!.Change(2000, Timeout.Infinite);
+                if (Options.Settings) edits.Enqueue((observed,current,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+                if (Options.Settings || !ReferenceEquals(observed.SuperPanel,current.SuperPanel))
+                    settingsTimer!.Change(2000, Timeout.Infinite);
             }
             observed = current;
         }

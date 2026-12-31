@@ -10,6 +10,7 @@ internal sealed class FileSyncBackend(ILibraryStorage storage, string lib, strin
     readonly string dir = LibraryEnvelope.PathFor(lib);
     readonly Dictionary<string, byte[]> staged = [];
     bool active;
+    internal bool KeepActive { get; init; }
     static JsonObject Clock(string? value) => value == null ? new() : JsonNode.Parse(value)!.AsObject();
     static string Aad(string lib, string writer, long seq) => $"pane-commit-v1\0{lib}\0{writer}\0{seq}";
     static string BlobPath(string id)
@@ -109,6 +110,21 @@ internal sealed class FileSyncBackend(ILibraryStorage storage, string lib, strin
         return new() { ["changes"]=changes, ["checkpoint"]=clock.ToJsonString(),
             ["more"]=more, ["incomplete"]=!more && entries.Any(e => e.Seq > ((long?)clock[e.Writer] ?? 0)) };
     }
+    // 同步范围缩小时，旧包不能原样重发。检查它是否已经落盘，再从库重新读取，按当前范围重建待发记录。
+    internal async Task ReconcilePendingAsync(CancellationToken ct)
+    {
+        if (journal.Pending is not {} pending) return;
+        var outgoing = new Entry(device, (long)pending["seq"]!, (string)pending["opId"]!);
+        var prior = await storage.Get(dir + "/" + outgoing.Path,ct);
+        if (prior != null && !prior.AsSpan().SequenceEqual(CloudKeys.Decode((string)pending["packet"]!)))
+            throw new LibraryError("library_damaged");
+        var published = (await Entries(ct)).SingleOrDefault(e => e.Writer == device && e.Seq == outgoing.Seq);
+        if (published != (prior == null ? null : outgoing)) throw new LibraryError("missing_parent");
+        journal.Pending = null;
+        journal.Initialized = false;
+        journal.Save(file);
+    }
+
     public async Task<JsonObject> ExchangeAsync(JsonArray changes, string? checkpoint, CancellationToken ct)
     {
         if (journal.Pending == null && changes.Count > 0)
@@ -173,5 +189,5 @@ internal sealed class FileSyncBackend(ILibraryStorage storage, string lib, strin
             ["name"]=Environment.MachineName, ["at"]=DateTimeOffset.UtcNow }.ToJsonString()),ct);
         return reply;
     }
-    public async Task<bool> WaitAsync(string? checkpoint, CancellationToken ct) { await storage.Wait(active, ct); return true; }
+    public async Task<bool> WaitAsync(string? checkpoint, CancellationToken ct) { await storage.Wait(active || KeepActive, ct); return true; }
 }

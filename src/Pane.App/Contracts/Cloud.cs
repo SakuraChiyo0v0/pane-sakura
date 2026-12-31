@@ -305,7 +305,13 @@ public sealed record SyncOptions(
     bool DavAllowWeakEtag = false,
     bool RememberKey = true,
     bool FileRelay = true,
-    bool LanAutoWrite = false);
+    bool LanAutoWrite = false,
+    bool SmartActions = false,
+    Dictionary<string, string>? SmartScripts = null, // 仅本机批准的动作 Id → 脚本完整路径。永不进入同步负载。
+    bool DavLoopback = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public bool SyncSmart => SmartActions && Backend is SyncBackendKind.WebDav or SyncBackendKind.Folder;
+}
 
 public interface ISyncService
 {
@@ -327,6 +333,11 @@ public interface ISyncService
     /// <summary>「立即同步」：不等长轮询，马上同步一次。免费后端暂停在 LocationUnavailable / LibraryMissing 时等于「重新检查」。</summary>
     Task SyncNowAsync(CancellationToken cancellationToken);
     Task ResolveMergeAsync(SyncMergeChoice choice, CancellationToken cancellationToken);
+
+    IReadOnlyList<SmartSyncConflict> SmartConflicts => [];
+    IReadOnlyList<string> UnavailableSmartScripts => [];
+    Task<CloudResult> ResolveSmartAsync(SmartSyncConflict conflict, bool keepLocal, CancellationToken ct) =>
+        Task.FromResult(new CloudResult("not_supported"));
 
     // ---------- 三选一后端（186，类型见 Contracts/Sync.cs）----------
     // 下面都有默认实现：只支持 Pane 云的实现（一期 SyncService、阶段 A 的 CloudSample）不用改。

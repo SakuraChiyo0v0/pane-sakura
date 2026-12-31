@@ -14,10 +14,18 @@ public enum SyncBackendKind { Cloud, Folder, WebDav }
 /// <summary>
 /// 一个免费同步位置（界面填的表单，或者 SyncOptions 里存着的那个）。
 /// Folder 用 FolderPath：用户选的文件夹，同步库放在它下面的「PaneSync」子文件夹（选中的本身就是 PaneSync 时直接用）。
-/// WebDav 用 DavUrl（必须 https://，指向用户给 Pane 的那个目录）+ DavUser；密码 / 应用密码单独传，服务存进 SecretStore，绝不进 settings.json。
+/// WebDav 用 DavUrl（HTTPS，或显式选择的本机免密回环地址）+ DavUser；密码 / 应用密码单独传，服务存进 SecretStore，绝不进 settings.json。
 /// AllowWeakEtag：用户已确认「此服务不支持可靠的条件写入」的风险，允许降级写入（写提交前先 GET 比对序号 + manifest 校验）。
 /// </summary>
-public sealed record SyncTarget(SyncBackendKind Kind, string? FolderPath = null, string? DavUrl = null, string? DavUser = null, bool AllowWeakEtag = false);
+public sealed record SyncTarget(SyncBackendKind Kind, string? FolderPath = null, string? DavUrl = null, string? DavUser = null, bool AllowWeakEtag = false)
+{
+    public bool LocalLoopback { get; init; }
+    // 仅建库和接入时使用，避免先按默认范围上传，再让用户去关闭。
+    public SyncSelection? InitialSelection { get; init; }
+}
+
+public sealed record SyncSelection(bool Settings, bool Usage, bool Notes, bool SmartActions);
+public sealed record SmartSyncConflict(string Id, string Version, string Name, bool IsScript);
 
 /// <summary>
 /// 位置里的一个同步库（只有不加密的公开信息：封套外层能读到的）。

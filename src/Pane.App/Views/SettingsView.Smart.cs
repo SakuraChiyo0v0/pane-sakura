@@ -94,6 +94,7 @@ public sealed partial class SettingsView
             rows.Add(AddRow(Button(Strings.Smart_Add, "plus", () =>
                 EditSmart(new SuperSmartRule(SuperActionCatalog.NewCustomId(), "", "regex"), true))));
         Group(null, rows.ToArray(), Strings.Smart_Hint);
+        RenderSmartSync();
     }
 
     // 仅在拖动手柄时捕获指针，编辑框的选字、开关和滚动不触发排序。
