@@ -11,12 +11,12 @@ function Invoke-Delta([string[]]$Arguments){
 $manifest=Join-Path $Dist "Pane-Manifest-$Version.json"
 Invoke-Delta @('manifest',$Stage,$Version,$manifest)
 $manifest
-$cache=Join-Path $Dist 'payloads'
+$cache=Join-Path $Dist 'sakura-payloads'
 New-Item -ItemType Directory -Path $cache -Force | Out-Null
 # 同一发布号可有多次候选构建，历史基线只缓存校验过的公开包。
 if($SkipHistory){return}
 try {
-    $releases=& gh @('release','list','--repo','LBEILC/Pane','--exclude-drafts','--exclude-pre-releases','--limit','100','--json','tagName')
+    $releases=& gh @('release','list','--repo','SakuraChiyo0v0/pane-sakura','--exclude-drafts','--exclude-pre-releases','--limit','100','--json','tagName')
     if($LASTEXITCODE){throw '无法列出公开版本'}
     $history=@(($releases -join '') | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object {
         $_.tagName -match '^v\d+\.\d+\.\d+$' -and [version]$_.tagName.Substring(1) -lt [version]$Version
@@ -40,10 +40,10 @@ foreach($release in $history){
     $baseline=Join-Path $cache $old
     try {
         if(!(Test-Path -LiteralPath $baseline)){
-            $downloads=Join-Path (Split-Path $PSScriptRoot -Parent) "docs/research/refs/releases/$old"
+            $downloads=Join-Path (Split-Path $PSScriptRoot -Parent) "dist/sakura-downloads/$old"
             New-Item -ItemType Directory -Path $downloads -Force | Out-Null
             $name="Pane-Setup-$old.exe"
-            & gh @('release','download',$release.tagName,'--repo','LBEILC/Pane','--dir',$downloads,'--pattern',$name,'--pattern','SHA256SUMS.txt','--clobber') | Out-Host
+            & gh @('release','download',$release.tagName,'--repo','SakuraChiyo0v0/pane-sakura','--dir',$downloads,'--pattern',$name,'--pattern','SHA256SUMS.txt','--clobber') | Out-Host
             if($LASTEXITCODE){throw '旧包下载失败'}
             $sums=Get-Content -LiteralPath (Join-Path $downloads 'SHA256SUMS.txt') -Encoding UTF8
             $hash=(Get-FileHash -LiteralPath (Join-Path $downloads $name)).Hash

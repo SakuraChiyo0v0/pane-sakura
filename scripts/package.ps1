@@ -46,6 +46,9 @@ foreach($file in Get-ChildItem -LiteralPath $source -File -Recurse){
     if($file.Extension -eq '.pdb' -or $file.Name -eq 'release-notes.md'){continue}
     $relative=$file.FullName.Substring($source.TrimEnd('\').Length+1)
     # -NoBuild 可读取开发者实际运行过的输出目录；按需资源和下载缓存不属于基础安装包。
+    if($relative -match '(^|[\\/])(data|logs|updates|layout-backups)([\\/]|$)' -or
+        $file.Name -in 'settings.json','winv-original.json','actions.py','portable' -or
+        $file.Extension -in '.dpapi','.pfx','.key','.pem','.log','.sqlite','.db'){throw "打包目录含个人数据或运行残留：$relative"}
     if($relative -match '(^|[\\/])(ocr-engine|ocr-models|ocr-cache)([\\/]|$)' -or
         $file.Name -match '^(Pane\.OcrHost\.exe|onnxruntime.*\.dll|(?:engine-win-x64|models-cjk)-.*\.zip)$' -or
         $file.Extension -eq '.onnx'){continue}
@@ -102,7 +105,7 @@ Assert-ForbiddenFiles -Files @($installer,$releaseInstaller,$manifest,$sums) -Ru
 foreach($attachment in $attachments | Select-Object -Skip 3){
     if([IO.Path]::GetFileName($attachment) -notmatch ('^Pane-Patch-(\d+\.\d+\.\d+)-'+[regex]::Escape($version)+'\.zip$')){throw "未知附件：$attachment"}
     $from=$Matches[1]
-    Assert-ReleasePatch -Patch $attachment -Baseline (Join-Path $dist "payloads/$from") -Manifest $manifest -From $from -To $version -Rules $rules
+    Assert-ReleasePatch -Patch $attachment -Baseline (Join-Path $dist "sakura-payloads/$from") -Manifest $manifest -From $from -To $version -Rules $rules
 }
 $payload=Get-ChildItem -LiteralPath $stage -Recurse -File | Measure-Object Length -Sum
 $result=[ordered]@{version=$version;source=$source;stage=$stage;installer=$installer;rawFiles=$raw.Count;rawBytes=$raw.Sum;files=$payload.Count;bytes=$payload.Sum;compressedBytes=(Get-Item -LiteralPath $zip).Length;installerBytes=(Get-Item -LiteralPath $installer).Length}

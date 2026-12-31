@@ -32,8 +32,8 @@ New-Item -ItemType Directory -Path $Output -Force | Out-Null
 $current=$notes | Where-Object { [version]$_.version -eq [version]$Version } | Select-Object -First 1
 $blocks = @()
 $banner = "docs/images/release/v$Version.png"
-if (Test-Path -LiteralPath (Join-Path $PSScriptRoot "../public/$banner") -PathType Leaf) {
-    $blocks += '<p align="center"><img src="https://raw.githubusercontent.com/LBEILC/Pane/v{0}/{1}" alt="Pane {0}" width="720"></p>' -f $Version, $banner
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot "../$banner") -PathType Leaf) {
+    $blocks += '<p align="center"><img src="https://raw.githubusercontent.com/SakuraChiyo0v0/pane-sakura/v{0}/{1}" alt="Pane Sakura {0}" width="720"></p>' -f $Version, $banner
 }
 if (![string]::IsNullOrWhiteSpace($current.notice)) {
     $blocks += "> [!IMPORTANT]`n> " + ($current.notice -replace '\r\n?|\n', "`n> ")
@@ -65,19 +65,19 @@ $footer = @'
 
 | 文件 | 说明 |
 |---|---|
-| `Pane-Setup-{V}.exe` | **安装包（推荐）**：只装给当前用户，不需要管理员权限；已安装的 Pane 会在后台自动更新 |
-| `Pane-Portable-{V}.zip` | **便携版**：解压到单独的文件夹即可使用，数据存在程序旁边的 `data` 文件夹中，不自动更新 |
+| `Pane-Setup-{V}.exe` | **安装包（推荐）**，仅当前用户可用。沿用已有 Pane 安装和设置，支持应用内更新。 |
+| `Pane-Portable-{V}.zip` | **便携版**，请完整解压到单独文件夹。数据保存在程序旁的 `data` 目录，需自行下载新版。 |
 | `Pane-Patch-*.zip`、`Pane-Manifest-{V}.json` | 软件内增量更新使用，不需要手动下载 |
 | `SHA256SUMS.txt` | 以上文件的 SHA-256 校验值 |
 
-安装包没有代码签名，Windows SmartScreen 拦截时，点击「更多信息 → 仍要运行」。完整说明见 [README](https://github.com/LBEILC/Pane#安装)
+安装包未做 Windows 代码签名。请核对发布仓库、版本和 SHA-256，完整说明见 [README](https://github.com/SakuraChiyo0v0/pane-sakura#安装)
 
 </details>
 
 <details>
 <summary><b>校验文件</b></summary>
 
-在下载目录中运行下面的命令，结果与 `SHA256SUMS.txt` 中对应的一行一致即可：
+在下载目录运行以下命令，核对结果与 `SHA256SUMS.txt` 中的对应条目是否一致。
 
 ```powershell
 Get-FileHash .\Pane-Setup-{V}.exe -Algorithm SHA256
@@ -85,7 +85,7 @@ Get-FileHash .\Pane-Setup-{V}.exe -Algorithm SHA256
 
 </details>
 
-GitHub 下载较慢时，已有 Mirror酱 CDK 可以 [前往 Mirror酱 高速下载](https://mirrorchyan.com/zh/get-start?source=Pane)；Pane 云会员可以在 [官网](https://pane.lubeiluchen.com/#download) 高速下载 · QQ 交流群 [1131911368](https://qm.qq.com/q/x1BlWfEO2e)
+在 [Pane Sakura 发布页](https://github.com/SakuraChiyo0v0/pane-sakura/releases) 查看其他版本。
 '@
 $blocks += $footer.Replace('{V}', $Version)
 $markdown = (($blocks -join "`n`n") -replace '\r\n?', "`n") + "`n"
