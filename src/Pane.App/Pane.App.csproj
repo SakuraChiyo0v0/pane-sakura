@@ -19,6 +19,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../tests/Pane.App.Probes/SuperSmartProbe.cs" Link="Diagnostics/SuperSmartProbe.cs" />
     <EmbeddedResource Include="Services/Ocr/catalog.json" LogicalName="Pane.Ocr.catalog.json" />
     <!-- 文件名里的 zh-Hans 会被当成区域名放进附属程序集，WithCulture="false" 让它留在主程序集 -->
     <EmbeddedResource Include="Services/Agent/Guide.zh-Hans.md" LogicalName="Pane.Agent.Guide.zh-Hans.md" WithCulture="false" />

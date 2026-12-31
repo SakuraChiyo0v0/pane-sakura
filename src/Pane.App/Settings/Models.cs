@@ -166,6 +166,9 @@ public sealed record RenameSettings
 public enum SuperPanelButton { Middle=2, X1=4, X2=8 }
 public sealed record SuperPanelSettings(bool Enabled=true, SuperPanelButton TriggerButton=SuperPanelButton.X1, int HoldMilliseconds=400, bool PauseInFullscreen=true, bool ClipboardFallback=true)
 {
+    // 旧配置默认保留原版排序。null 使用预设，空数组表示用户主动清空。
+    public bool SmartEnabled { get; init; }
+    public SuperSmartRule[]? SmartRules { get; init; }
     string[] disabledPrograms=[];
     /// <summary>
     /// 停用超级面板的程序（完整路径，同一文件夹里的程序都算）。184 起它是「按程序规则」里「停用」那几条的镜像：

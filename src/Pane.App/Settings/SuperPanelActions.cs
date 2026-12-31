@@ -107,7 +107,7 @@ public sealed record SuperCustomAction(string Id, string Name, string Glyph, str
             if(Kind==SendKeys)return SuperScene.Text|SuperScene.Home;
             var t=(Target??"")+" "+(Arguments??"");
             if(t.Contains("{path}",StringComparison.Ordinal)||t.Contains("{paths}",StringComparison.Ordinal))return SuperScene.File;
-            if(t.Contains("{text}",StringComparison.Ordinal)||t.Contains("{url_text}",StringComparison.Ordinal))return SuperScene.Text;
+            if(t.Contains("{match:",StringComparison.Ordinal)||t.Contains("{text}",StringComparison.Ordinal)||t.Contains("{url_text}",StringComparison.Ordinal))return SuperScene.Text;
             return SuperScene.Home;
         }
     }
@@ -129,4 +129,16 @@ public sealed record SuperProgramRule(string Program, string Mode)
     public const string Disable="disable", Prepend="prepend";
     string[] actions=[];
     public string[] Actions { get=>actions; init=>actions=value??[]; }
+}
+
+/// <summary>超级面板的选区规则。动作只存现有 Id，不存选区、捕获值或测试内容。</summary>
+public sealed record SuperSmartRule(string Id, string Name, string Kind)
+{
+    public const int Limit = 64, PatternLimit = 512, ActionsLimit = 12;
+    public bool Enabled { get; init; } = true;
+    public string? Pattern { get; init; }
+    public string? Program { get; init; }
+    public bool Stop { get; init; }
+    string[] actions = [];
+    public string[] Actions { get => actions; init => actions = value ?? []; }
 }

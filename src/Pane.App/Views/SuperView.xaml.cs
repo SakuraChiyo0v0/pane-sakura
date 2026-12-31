@@ -17,6 +17,7 @@ using Pane.Contracts;
 using Pane.DesignData;
 using Pane.Hosting;
 using Pane.Settings;
+using Pane.Services;
 using Pane.Views.Controls;
 using Windows.Foundation;
 using Windows.System;
@@ -26,13 +27,15 @@ namespace Pane.Views;
 
 public sealed partial class SuperAction : INotifyPropertyChanged
 {
-    public SuperAction(string id, string name, string glyph, bool ai, double width = 56) { Id = id; Name = name; Glyph = glyph; IsAi = ai; ItemWidth = width; }
+    public SuperAction(string id, string name, string glyph, bool ai, double width = 56) { Id = id; Name = Caption = name; Glyph = glyph; IsAi = ai; ItemWidth = width; }
     /// <summary>格子宽：1～6 个各 56；7～12 个折两排，每排 ⌈n/2⌉ 个平分 336（4 个 84、5 个 67）；选中文件各 84（「批量重命名」放得下），一排 4 个。</summary>
     public double ItemWidth { get; }
     /// <summary>按设置来的动作（184）；自动翻译那一排、141 的「打开」没有。</summary>
     public SuperActionInfo? Info { get; init; }
+    internal IReadOnlyDictionary<string,string>? Captures { get; set; }
     public string Id { get; }
     public string Name { get; }
+    public string Caption { get; init; }
     public string Glyph { get; }
     public FrameworkElement Icon => SuperActionIcon.Create(Glyph, Info?.IconPath, 19);
     public bool IsAi { get; }
@@ -89,6 +92,8 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         Actions.ItemsSource = items;
         highlight = new SlidingHighlight(ActionHighlightLayer);
         sceneHighlight = new SlidingHighlight(SceneHighlightLayer);
+        SmartActions.PointerMoved += OnActionsPointerMoved;
+        SmartActions.Tapped += OnActionsTapped;
         Actions.PointerMoved += OnActionsPointerMoved;
         Actions.Tapped += OnActionsTapped;
         KeyDown += OnKeyDown;
@@ -124,10 +129,15 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
     static double CellWidth(int count, bool files) =>
         files ? 84 : count <= SuperPanelSettings.ActionsPerRow ? 56 : Math.Floor(RowWidth / Math.Ceiling(count / 2.0));
     /// <summary>当前一排几个（由格子宽反推，自动翻译那一排也对）。</summary>
-    int RowSize => items.Count == 0 ? 1 : Math.Max(1, (int)(RowWidth / items[0].ItemWidth + 0.01));
+    int RowSize => smartSplit > 0 ? smartSplit : items.Count == 0 ? 1 : Math.Max(1, (int)(RowWidth / items[0].ItemWidth + 0.01));
 
     /// <summary>宿主在显示面板之前调用（选区必须在面板抢走焦点之前读好）。</summary>
-    public void SetSelection(SelectionResult result) => selection = result;
+    public void SetSelection(SelectionResult result)
+    {
+        selection = result;
+        // 宿主先询问 KeyMode 再打开窗口，二者必须使用同一份匹配结果。
+        pendingLayout = PrepareSmart(result);
+    }
 
     // ---------------- IPanelView ----------------
 
@@ -138,6 +148,7 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
 
     public void OnShowing(PanelShowContext context)
     {
+        ++showVersion;
         activate = context.Activate;
         pointer.Rest();
         Card.Cancel();
@@ -149,9 +160,13 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
                               : preview == "dialog" ? new SelectionResult(null, 0, SelectionFailure.None) { Dialog = DemoDialog }
                               : preview == "files" ? new SelectionResult(null, 0, SelectionFailure.None) { Files = RenameSample.Photos }
                                               : new SelectionResult(string.IsNullOrEmpty(preview) ? DemoSelection : preview, 0, SelectionFailure.None));
+        bool selectionFromHost = selection != null;
         selection = null; // 每次呼出由宿主重新给
         current = sel;
-        normal = NormalActions(sel.Program);
+        smartLayout = selectionFromHost ? pendingLayout : PrepareSmart(sel);
+        pendingLayout = null;
+        smartPage = 0;
+        normal = smartLayout is null ? NormalActions(sel.Program) : SmartPage();
         files = sel.Files is { Count: > 0 } f ? f : null;
         // 按场景变（148）：选中文件 → 对话框 → 选中文字 → 常用面板
         if (files is null && sel.Dialog is { } dialogInfo) { ShowDialogScene(dialogInfo); return; }
@@ -187,7 +202,8 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         UpdateLayout();
         if (has) Select(0); // 没读到选区时动作全是灰的，不显示选中
         selectionTarget = null;
-        if (has) _ = DetectSelection(sel.Text!, ++showVersion);
+        // 智能模式首排固定，点击「打开」时才查询目标，匹配时不探测文件系统。
+        if (has && smartLayout == null) _ = DetectSelection(sel.Text!, showVersion);
     }
 
     // 网址和路径（issue 71，任务 141）：选中的整段是网址或存在的路径时，「搜索」换成「打开」，不再交给搜索引擎
@@ -199,6 +215,7 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         try { target = await ((App)Application.Current).OpenTargets.DetectAsync(text, CancellationToken.None); }
         catch (Exception) { return; }
         if (target is null || version != showVersion || files is not null) return;
+        if (smartLayout != null) return;
         int i = items.FindIndex(a => a.Id == "search");
         if (i < 0) return;
         selectionTarget = target;
@@ -265,11 +282,19 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         if (Environment.GetEnvironmentVariable("PANE_DESIGN_RUN") is { Length: > 0 } run && items.FindIndex(a => a.Id == run) is var i and >= 0) _ = Execute(i);
     }
 
-    public void OnHidden() { Card.Cancel(); autoRun?.Cancel(); StopDesignFlip(); }
+    public void OnHidden()
+    {
+        ++showVersion;
+        smartLayout = null;
+        foreach (var action in normal) action.Captures = null;
+        Card.Cancel();
+        autoRun?.Cancel();
+        StopDesignFlip();
+    }
 
     // 永久销毁时由宿主调用（GlassPanel.Dispose，055 起能力停用、二级窗口关闭都会销毁视图）。
     // 不能只靠 Unloaded：内容岛直接释放时它不一定来。退订常驻对象的事件、停计时器、取消任务、释放附着的合成视觉
-    public void Dispose() { OnHidden(); Card.Release(); highlight.Dispose(); sceneHighlight.Dispose(); Actions.ItemsSource = null; }
+    public void Dispose() { OnHidden(); Card.Release(); highlight.Dispose(); sceneHighlight.Dispose(); Actions.ItemsSource = SmartActions.ItemsSource = null; }
 
     // ---------------- 自动翻译 ----------------
 
@@ -286,7 +311,7 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         bool on = ModuleGate.On(ModuleIds.Translation) && AiOptions.AutoTranslateSelection || Environment.GetEnvironmentVariable("PANE_DESIGN_AUTO") == "1";
         var translator = Translator;
         bool ready = translator?.Status == TranslationStatus.Ready;
-        autoMode = on && text is not null && ready && !Languages.IsChinese(text) && text.Trim().Length > 0;
+        autoMode = smartLayout is not { Context.Count: > 0 } && on && text is not null && ready && !Languages.IsChinese(text) && text.Trim().Length > 0;
         if (autoMode && text!.Length > AutoLimit)
         {
             autoMode = false;
@@ -327,7 +352,10 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
     {
         if (ReferenceEquals(items, list)) return;
         items = list;
-        Actions.ItemsSource = items;
+        smartSplit = ReferenceEquals(items, normal) && smartLayout is { TwoRows: true } plan ? plan.Fixed.Count : 0;
+        SmartDivider.Visibility = SmartActions.Visibility = smartSplit > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Actions.ItemsSource = smartSplit > 0 ? items.Take(smartSplit).ToArray() : items;
+        SmartActions.ItemsSource = smartSplit > 0 ? items.Skip(smartSplit).ToArray() : null;
     }
 
     void OnCopyTranslation(object sender, RoutedEventArgs e) => CopyTranslation();
@@ -361,8 +389,10 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
 
     void Select(int index)
     {
+        if (items.Count == 0) { highlight.Hide(); return; }
         selected = (index % items.Count + items.Count) % items.Count;
-        if (Actions.ContainerFromItem(items[selected]) is FrameworkElement el) highlight.MoveTo(el);
+        var row = smartSplit > 0 && selected >= smartSplit ? SmartActions : Actions;
+        if (row.ContainerFromItem(items[selected]) is FrameworkElement el) highlight.MoveTo(el);
     }
 
     async Task Execute(int index)
@@ -371,6 +401,8 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         if (index < 0 || index >= items.Count || current.Text is not { } text || !items[index].Enabled) return;
         Select(index);
         var a = items[index];
+        if (a.Id == MoreId) { NextSmartPage(); return; }
+        if (a.Info?.Kind == "smart") { await CopySmartResult(a, text); return; }
         switch (a.Id)
         {
             case "copy-translation": CopyTranslation(); return;
@@ -383,16 +415,23 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
         }
         if (a.Info?.Custom is { } custom)
         {
-            CloseRequested?.Invoke(this, EventArgs.Empty);
-            // 选中的文字本身是存在的文件 / 文件夹（141 认出来的）时，{path} 就是它
+            // 关闭后会释放本次匹配，先拿到动作所需的参数。
             IReadOnlyList<string> paths = selectionTarget is { Kind: not OpenTargetKind.Url } t ? [t.Value] : [];
-            await RunCustom(custom, a.Name, new SuperActionContext(text, paths, current.SourceWindow));
+            var context = new SuperActionContext(text, paths, current.SourceWindow) { Captures = a.Captures };
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+            await RunCustom(custom, a.Name, context);
             return;
         }
-        if (a.Id == "open" && selectionTarget is { } target)
+        if (a.Id == SuperSmartActions.Open || (a.Id == "open" && selectionTarget != null))
         {
+            var target = a.Id == SuperSmartActions.Open ? null : selectionTarget;
             CloseRequested?.Invoke(this, EventArgs.Empty);
-            try { await ((App)Application.Current).OpenTargets.OpenAsync(target, false, CancellationToken.None); }
+            try
+            {
+                target ??= await Host.OpenTargets.DetectAsync(text, CancellationToken.None);
+                if (target == null) throw new ArgumentException(Strings.SuperPanel_OpenTargetInvalid);
+                await Host.OpenTargets.OpenAsync(target, false, CancellationToken.None);
+            }
             catch (Exception e) { ((App)Application.Current).ReportFailure(Strings.Common_Open, e); }
             return;
         }
@@ -467,6 +506,12 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
     // ↑ ↓ 在两排之间走：同一列，第二排短时落到最后一个；到头不动
     void MoveRow(int dir)
     {
+        if (smartSplit > 0)
+        {
+            if (dir > 0 && selected < smartSplit) Select(Math.Min(selected + smartSplit, items.Count - 1));
+            if (dir < 0 && selected >= smartSplit) Select(Math.Min(selected - smartSplit, smartSplit - 1));
+            return;
+        }
         int size = RowSize, row = Math.Max(0, selected) / size + dir;
         if (row < 0 || row * size >= items.Count) return;
         int to = Math.Min(row * size + Math.Max(0, selected) % size, items.Count - 1);
@@ -498,7 +543,7 @@ public sealed partial class SuperView : UserControl, IPanelView, IDisposable
     int? ActionFrom(object source)
     {
         for (var d = source as DependencyObject; d is not null; d = VisualTreeHelper.GetParent(d))
-            if (d is FrameworkElement { DataContext: SuperAction a }) return items.IndexOf(a);
+            if (d is FrameworkElement { DataContext: SuperAction a } && items.IndexOf(a) is int i && i >= 0) return i;
         return null;
     }
 }

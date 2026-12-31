@@ -59,9 +59,9 @@ public sealed partial class SuperView
     public static bool RowsKeyModeReady { get; set; } = true;
 
     // 动作折成两排了没有（选中文字 7 个起，选中文件 5 个起）
-    static bool TwoRows(SelectionResult s) => s.Files is { Count: > 0 }
+    bool TwoRows(SelectionResult s) => s.Files is { Count: > 0 }
         ? SuperActionCatalog.Effective(Host.Store.Current, SuperScene.File, s.Program, Available).Count > 4
-        : SuperActionCatalog.Effective(Host.Store.Current, SuperScene.Text, s.Program, Available).Count > SuperPanelSettings.ActionsPerRow;
+        : pendingLayout?.TwoRows ?? (SuperActionCatalog.Effective(Host.Store.Current, SuperScene.Text, s.Program, Available).Count > SuperPanelSettings.ActionsPerRow);
 
     // 设计预览：PANE_DESIGN_SELECTION=dialog
     static readonly FileDialogInfo DemoDialog = new(0, 0, 0, 0, 0, true, false, true, null, null, false, "记事本");   // 不翻译：演示数据

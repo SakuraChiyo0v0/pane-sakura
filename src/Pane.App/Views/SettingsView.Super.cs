@@ -24,6 +24,7 @@ public sealed partial class SettingsView
     void RenderSuper()
     {
         var p = app.Store.Current.SuperPanel;
+        if (smartPageOpen) { RenderSmartPage(p); return; }
         var trigger = Seg([("X1", Strings.Settings_Super_BackButton), ("X2", Strings.Settings_Super_ForwardButton), ("Middle", Strings.Settings_Super_MiddleButton)], p.TriggerButton.ToString(),
             v => {
                 var next=Enum.Parse<SuperPanelButton>(v);
@@ -48,6 +49,9 @@ public sealed partial class SettingsView
 
         // 184（docs/specs/184，原型 settings.js renderSuperpanel）：面板里的动作（选中文字 / 选中文件）→ 常用应用 → 小工具与快捷入口 → 快捷动作 → 按程序规则。
         // 老的「在以下程序中不触发」并进按程序规则（「禁用」），不再单列一张表
+        Group(Strings.Smart_Title, Row(Strings.Smart_Title, Strings.Smart_Description,
+            Switch(p.SmartEnabled, SetSmartEnabled),
+            Button(Strings.Smart_Manage, "chev-r", () => { smartPageOpen = true; Render(true); })));
         RenderSuperActions();
         RenderSuperApps(p);
         RenderSuperTools();
@@ -446,6 +450,7 @@ public sealed partial class SettingsView
         SaveSuper(x => x.WithRules(x.Rules.Select(r => r with { Actions = [.. r.Actions.Where(a => a != refId)] })) with
         {
             CustomActions = [.. x.CustomActions.Where(c => c is not null && c.Id != id)],
+            SmartRules = x.SmartRules?.Select(r => r with { Actions = [.. r.Actions.Where(a => a != refId)] }).ToArray(),
             Actions = x.Actions?.Where(a => a != refId).ToArray(),
             FileActions = x.FileActions?.Where(a => a != refId).ToArray(),
             HomeTools = x.HomeTools?.Where(a => a != refId).ToArray(),
@@ -562,7 +567,7 @@ public sealed partial class SettingsView
     }
 
     // 目标里有变量时只能是 http / https 网址（任务 184「OpenTarget 模板」：不让选中的文字决定打开哪个程序）
-    static bool HasTemplateVariable(string s) => s.Contains("{text}", StringComparison.Ordinal) || s.Contains("{url_text}", StringComparison.Ordinal) || s.Contains("{path}", StringComparison.Ordinal) || s.Contains("{paths}", StringComparison.Ordinal);
+    static bool HasTemplateVariable(string s) => s.Contains("{match:", StringComparison.Ordinal) || s.Contains("{text}", StringComparison.Ordinal) || s.Contains("{url_text}", StringComparison.Ordinal) || s.Contains("{path}", StringComparison.Ordinal) || s.Contains("{paths}", StringComparison.Ordinal);
 
     void SaveSuperDraft(SuperDraft d)
     {
@@ -572,10 +577,14 @@ public sealed partial class SettingsView
         d.Error = name.Length == 0 ? Strings.Settings_Super_NameRequired
             : d.Kind == SuperCustomAction.SendKeys && keys.Length == 0 ? Strings.Settings_Super_KeysRequired
             : d.Kind == SuperCustomAction.Open && target.Length == 0 ? Strings.Settings_Super_TargetRequired
+            : d.Kind == SuperCustomAction.Open && !Services.SuperOpenTarget.ValidCaptures(target, d.Arguments) ? Strings.Smart_CaptureInvalid
             : d.Kind == SuperCustomAction.Open && HasTemplateVariable(target) && !(target.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || target.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) ? Strings.Settings_Super_TargetVariables
             : null;
         if (d.Error != null) { Render(); return; }
         var id = d.Id ?? SuperActionCatalog.NewCustomId();
+        bool usesCapture = d.Kind == SuperCustomAction.Open &&
+            (target.Contains("{match:", StringComparison.Ordinal) || d.Arguments.Contains("{match:", StringComparison.Ordinal));
+        if (usesCapture) d.Scenes = SuperScene.Text;
         var action = new SuperCustomAction(id, name, d.Glyph, d.Kind)
         {
             IconPath = d.IconPath,
@@ -595,7 +604,7 @@ public sealed partial class SettingsView
             // 不再放得进的场景里去掉；从某个场景下新建的，加进那个场景（还有空位时）
             string[]? Fix(string[]? list, IEnumerable<string> current, SuperScene scene, int max)
             {
-                if (!d.Scenes.HasFlag(scene)) return list?.Where(a => a != refId).ToArray();
+                if (usesCapture || !d.Scenes.HasFlag(scene)) return list?.Where(a => a != refId).ToArray();
                 if (addTo != scene) return list;
                 var l = current.ToList();
                 if (!l.Contains(refId) && l.Count < max) l.Add(refId);

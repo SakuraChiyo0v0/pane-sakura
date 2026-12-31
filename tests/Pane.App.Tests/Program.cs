@@ -9,6 +9,11 @@ static class Program
  static void Check(bool condition,string name){checks++;if(!condition)throw new Exception(name);}
  static async Task Main(string[] args){
   using var temporary = TestTemp.EnvironmentScope.Enter("Pane-App-");
+  if(args is ["--smart"]){
+   var fixture=new PaneSettings(1,new(false,true,ThemeMode.Dark,"#FF5874C9",20,1,new(.2,.2,1,1,1,0),new(.2,.2,1,1,1,0)),new(new(KeyModifiers.Alt,32)),new(new(KeyModifiers.Ctrl,86)));
+   Console.WriteLine($"PASS smart={SuperSmartTests.Run(fixture)} super184={SuperPanel184Tests.Run(fixture)}");
+   return;
+  }
   if(args is ["--arke"]){try{ArkeTests.Run(measureRecent:true);}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}return;}
   if(args is ["--ai-cloud-live"]){try{await AiCloudLiveTests.Run();}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}return;}
   if(args is ["--longshot"]){try{var clock=System.Diagnostics.Stopwatch.StartNew();int n153=LongShot153Tests.Run();var first=clock.Elapsed;int n155=LongShot155Tests.Run();Console.WriteLine($"PASS longshot 153={n153} ({first.TotalSeconds:F1}s) 155={n155} ({(clock.Elapsed-first).TotalSeconds:F1}s)");}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}return;}
@@ -66,6 +71,7 @@ static class Program
   await AiCloudTests.Run(settings);
   checks+=WinVHotkey084Tests.Run(settings);
   checks+=SuperPanel184Tests.Run(settings);
+  checks+=SuperSmartTests.Run(settings);
   var legacyWords=System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();legacyWords.Remove("Words");legacyWords.Remove("Modules");
   var wordsDefaults=JsonSerializer.Deserialize(legacyWords.ToJsonString(),SettingsJson.Default.PaneSettings)!;
   Check(wordsDefaults.Words==new WordsSettings()&&wordsDefaults.Modules==null,"093 old settings defaults");

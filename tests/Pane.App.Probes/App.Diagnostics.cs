@@ -145,6 +145,7 @@ public sealed partial class App
         Ack("exit-armed");
     }
     bool DiagnosticCommand(){
+        if(demo && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PANE_INSTANCE")) && Take("smart-probe",out _)){_ = ProbeSmart();return true;}
         if(demo && Take("arm-panel-exit",out var replay)){PreparePanelExitProbe(replay=="close");return true;}
         if(Take("peek-probe",out _)){_ = TaskbarPeekProbe();return true;}
         if(Take("app-library-blur-probe",out var receiver)){_ = AppLibraryBlurProbe(receiver);return true;}

@@ -80,7 +80,7 @@ internal static class SyncData
     // TODO(design): 本机环境和绑定本机条目标识的设置先留在本机，待设计确认完整清单。
     static readonly HashSet<string> Local = [
         .. LocalSettingsFields.Paths.Select(p => string.Join('.', p)),
-        "Version", "SuperPanel.DisabledPrograms", "SuperPanel.ProgramRules", "Modules", "General.UiFont", "Clipboard.KeepHotkeyWithWinV",
+        "Version", "SuperPanel.DisabledPrograms", "SuperPanel.ProgramRules", "SuperPanel.SmartRules", "SuperPanel.SmartEnabled", "Modules", "General.UiFont", "Clipboard.KeepHotkeyWithWinV",
         "Launcher.StartKey", "Launcher.StartOnly", "Launcher.StartTarget", "Launcher.Width", "Launcher.Portable", "Launcher.Favorites", "Launcher.PinnedApps",
         "Launcher.AppAliases", "Launcher.HiddenItems", "Icons.CustomIcons", "Icons.Overrides",
         "Ai.LastImageAction", "Ai.ProxyMode", "Ai.ProxyUrl", "Ai.ApiEndpoint", "Ai.Endpoints", "Ai.ApiBaseUrl", "Ai.ApiModel",

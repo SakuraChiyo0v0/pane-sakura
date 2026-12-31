@@ -249,6 +249,10 @@ public sealed class SettingsStore
                 .DistinctBy(a => a.Id, StringComparer.Ordinal)
                 .Where(a => a.Kind != SuperCustomAction.SendKeys || a.Keys.All(k => HotkeyPolicy.Allows(k, HotkeyUse.SendKeysAction)))
                 .Take(SuperPanelSettings.MaxCustomActions).ToArray(),
+            SmartRules=value.SuperPanel.SmartRules?.Where(r => r != null && !string.IsNullOrWhiteSpace(r.Id)
+                    && !string.IsNullOrWhiteSpace(r.Kind) && !string.IsNullOrWhiteSpace(r.Name))
+                .DistinctBy(r => r.Id, StringComparer.Ordinal).Take(SuperSmartRule.Limit)
+                .Select(r => r with { Actions=NormalizeActionIds(r.Actions, SuperSmartRule.ActionsLimit)! }).ToArray(),
             ProgramRules=value.SuperPanel.ProgramRules?.Where(r => r is not null).Select(r => r with {
                 Actions=NormalizeActionIds(r.Actions, SuperPanelSettings.MaxRuleActions)!
             }).ToArray(),

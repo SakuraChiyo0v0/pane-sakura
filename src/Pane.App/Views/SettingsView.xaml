@@ -57,6 +57,7 @@
             <Grid x:Name="Head" Padding="24,20,14,12" Background="Transparent">
                 <Border x:Name="HeadLine" Height="1" VerticalAlignment="Bottom" Margin="0,0,10,-12" Background="{ThemeResource PaneStrokeBrush}" Opacity="0" IsHitTestVisible="False"/>
                 <StackPanel Margin="0,0,40,0">
+                    <Grid x:Name="SmartHeader"/>
                     <TextBlock x:Name="SectionTitle" FontFamily="{StaticResource PaneFontDisplay}" FontSize="{StaticResource PaneTextTitle}" FontWeight="SemiBold" Foreground="{ThemeResource PaneText1Brush}"/>
                     <TextBlock x:Name="SectionDesc" Margin="0,4,0,0" TextWrapping="Wrap"
                                FontFamily="{StaticResource PaneFontUi}" FontSize="{StaticResource PaneTextSm}" Foreground="{ThemeResource PaneText2Brush}"/>

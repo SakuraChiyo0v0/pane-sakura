@@ -68,6 +68,9 @@ internal sealed class SuperPanelConverter : JsonConverter<SuperPanelSettings>
             Repair(nameof(SuperPanelSettings.HomeTools), schema.String);
             Repair(nameof(SuperPanelSettings.CustomActions), schema.SuperCustomAction);
             Repair(nameof(SuperPanelSettings.ProgramRules), schema.SuperProgramRule);
+            Repair(nameof(SuperPanelSettings.SmartRules), schema.SuperSmartRule);
+            if (fields[nameof(SuperPanelSettings.SmartEnabled)]?.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False))
+                fields.Remove(nameof(SuperPanelSettings.SmartEnabled));
             return fields.Deserialize(schema.SuperPanelSettings)!;
         }
     }

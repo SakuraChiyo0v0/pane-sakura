@@ -24,7 +24,7 @@
             <StackPanel Width="{x:Bind ItemWidth}" Padding="2,8,2,6" Spacing="5" Background="Transparent" Opacity="{x:Bind ItemOpacity, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Name}">
                 <ContentPresenter Content="{x:Bind Icon}" HorizontalAlignment="Center" Foreground="{ThemeResource PaneText1Brush}"/>
                 <!-- 自定义动作的名字最长 12 字（184）：放不下一行省略，完整名字看悬停提示 -->
-                <TextBlock Text="{x:Bind Name}" HorizontalAlignment="Center" MaxLines="1" TextTrimming="CharacterEllipsis"
+                <TextBlock Text="{x:Bind Caption}" HorizontalAlignment="Center" MaxLines="1" TextTrimming="CharacterEllipsis"
                            FontFamily="{StaticResource PaneFontUi}" FontSize="{StaticResource PaneTextXs}" Foreground="{ThemeResource PaneText1Brush}"/>
             </StackPanel>
         </DataTemplate>
@@ -123,14 +123,25 @@
         <!-- 动作 -->
         <Grid x:Name="ActionsArea" Margin="0,12,0,0">
             <Canvas x:Name="ActionHighlightLayer" IsHitTestVisible="False"/>
-            <ItemsControl x:Name="Actions" ItemTemplate="{StaticResource ActionTemplate}" IsTabStop="False">
-                <!-- 184：放不下自动换行。格子宽由代码按个数定（SuperView.LayoutItems）：1～6 个各 56 一排；7～12 个两排、每排 ⌈n/2⌉ 个平分 336；选中文件各 84、一排 4 个 -->
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <c:WrapPanel HorizontalSpacing="0" VerticalSpacing="0"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-            </ItemsControl>
+            <StackPanel>
+                <ItemsControl x:Name="Actions" ItemTemplate="{StaticResource ActionTemplate}" IsTabStop="False">
+                    <!-- 184：放不下自动换行。格子宽由代码按个数定（SuperView.LayoutItems）：1～6 个各 56 一排；7～12 个两排、每排 ⌈n/2⌉ 个平分 336；选中文件各 84、一排 4 个 -->
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <c:WrapPanel HorizontalSpacing="0" VerticalSpacing="0"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <Border x:Name="SmartDivider" Visibility="Collapsed" Height="1" Margin="2,3"
+                        Background="{ThemeResource PaneStrokeBrush}" IsHitTestVisible="False"/>
+                <ItemsControl x:Name="SmartActions" Visibility="Collapsed" ItemTemplate="{StaticResource ActionTemplate}" IsTabStop="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
         </Grid>
 
         <!-- AI 结果 -->

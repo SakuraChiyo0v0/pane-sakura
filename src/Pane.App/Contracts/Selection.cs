@@ -92,4 +92,7 @@ public interface ISelectionActions
 /// <paramref name="Paths"/>：选中的文件（选中文件场景，按资源管理器显示顺序），或选中文字本身是存在的路径时为这一个路径；其余为空。
 /// <paramref name="Window"/>：选区所在窗口（发快捷键、需要切回时用），没有时为 0。
 /// </summary>
-public sealed record SuperActionContext(string? Text, IReadOnlyList<string> Paths, nint Window);
+public sealed record SuperActionContext(string? Text, IReadOnlyList<string> Paths, nint Window)
+{
+    public IReadOnlyDictionary<string, string>? Captures { get; init; }
+}

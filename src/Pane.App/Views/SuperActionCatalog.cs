@@ -137,13 +137,14 @@ internal static class SuperActionCatalog
             if (list.Count == max) break;
             if (list.Any(a => a.Id == id)) continue;
             if (Resolve(id, s, scene) is not { } info || !available(info.Module)) continue;
+            if (info.Custom is { } custom && !Services.SuperOpenTarget.CapturesAvailable(custom, null)) continue;
             list.Add(info);
         }
         return list;
     }
 
     /// <summary>某个场景能选的全部动作（设置页的「添加」用）：AI 预设动作（只选中文字）、内置、能放进这个场景的自定义动作。</summary>
-    public static List<SuperActionInfo> Candidates(PaneSettings s, SuperScene scene)
+    public static List<SuperActionInfo> Candidates(PaneSettings s, SuperScene scene, bool includeCaptures = false)
     {
         IEnumerable<string> ids = scene switch
         {
@@ -151,7 +152,8 @@ internal static class SuperActionCatalog
             SuperScene.File => Ids.FileBuiltins,
             _ => Ids.HomeBuiltins,
         };
-        ids = ids.Concat(s.SuperPanel.CustomActions.Where(c => c is not null).Select(c => Ids.CustomPrefix + c.Id));
+        ids = ids.Concat(s.SuperPanel.CustomActions.Where(c => c is not null &&
+            (includeCaptures || Services.SuperOpenTarget.CapturesAvailable(c, null))).Select(c => Ids.CustomPrefix + c.Id));
         return [.. ids.Distinct().Select(id => Resolve(id, s, scene)).OfType<SuperActionInfo>()];
     }
 

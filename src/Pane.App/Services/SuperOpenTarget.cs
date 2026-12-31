@@ -8,8 +8,39 @@ namespace Pane.Services;
 
 internal static partial class SuperOpenTarget
 {
-    [GeneratedRegex(@"\{(?:text|url_text|path|paths)\}")]
+    [GeneratedRegex(@"\{(?:text|url_text|path|paths|match:\w+)\}")]
     private static partial Regex Variables();
+
+    // 命名组只能用在固定 http(s) 主机之后或程序参数里。
+    internal static bool ValidCaptures(string? target, string? arguments, Func<string, bool>? available = null)
+    {
+        bool Check(string? template, bool web)
+        {
+            if (template == null) return true;
+            int at = template.IndexOf("{match:", StringComparison.Ordinal);
+            if (at < 0) return true;
+            if (web)
+            {
+                if (!template.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                    !template.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return false;
+                int start = template.IndexOf("://", StringComparison.Ordinal) + 3;
+                int path = template.IndexOfAny(['/', '?', '#'], start);
+                if (path <= start || at < path) return false;
+            }
+            while (at >= 0)
+            {
+                var token = Variables().Match(template, at);
+                if (!token.Success || token.Index != at || char.IsAsciiDigit(template[at + 7])) return false;
+                if (available != null && !available(token.Value[7..^1])) return false;
+                at = template.IndexOf("{match:", at + token.Length, StringComparison.Ordinal);
+            }
+            return true;
+        }
+        return Check(target, true) && Check(arguments, false);
+    }
+
+    internal static bool CapturesAvailable(SuperCustomAction action, IReadOnlyDictionary<string,string>? captures) =>
+        ValidCaptures(action.Target, action.Arguments, key => captures?.ContainsKey(key) == true);
 
     internal static ProcessStartInfo Prepare(SuperCustomAction action, SuperActionContext context)
     {
@@ -19,14 +50,22 @@ internal static partial class SuperOpenTarget
         string text = context.Text ?? "";
         IReadOnlyList<string> Paths() => context.Paths.Count > 0 ? context.Paths : Path.Exists(text) ? [text] : [];
 
-        // 只扫描模板一次，替换值中的引号、空格和花括号都是数据。
-        string Expand(string template) => Variables().Replace(template, m => m.Value switch
+        if (!CapturesAvailable(action, context.Captures)) throw Invalid();
+        // 只展开一次，替换值中的引号、空格和花括号都是数据。
+        string Capture(string key, bool url)
+        {
+            if (context.Captures == null || !context.Captures.TryGetValue(key, out var value) || value.Contains('\0')) throw Invalid();
+            if (url && value is "." or "..") throw Invalid();
+            return url ? Uri.EscapeDataString(value) : value;
+        }
+        string Expand(string template, bool url = false) => Variables().Replace(template, m => m.Value switch
         {
             "{text}" or "{url_text}" when string.IsNullOrWhiteSpace(text) => throw NeedSelection(),
             "{text}" => text,
             "{url_text}" when !text.Contains('\0') => Uri.EscapeDataString(text),
             "{path}" when Paths() is [var first, ..] => first,
             "{path}" => throw NeedSelection(),
+            var key when key.StartsWith("{match:", StringComparison.Ordinal) => Capture(key[7..^1], url),
             _ => throw Invalid()
         });
 
@@ -34,7 +73,7 @@ internal static partial class SuperOpenTarget
             || target.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         if (web)
         {
-            target = Expand(target);
+            target = Expand(target, url: true);
             if (target.Contains('\0') || !Uri.TryCreate(target, UriKind.Absolute, out var uri)
                 || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0) throw Invalid();
         }

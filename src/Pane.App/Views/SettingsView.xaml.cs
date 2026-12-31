@@ -323,7 +323,8 @@ public sealed partial class SettingsView : UserControl, IPanelView
 
     void Navigate(Section s)
     {
-        navReset |= s != current;
+        navReset |= s != current || smartPageOpen;
+        LeaveSmartPage();
         current = s;
         if (navPlaced && navItems.Find(i => ReferenceEquals(i.Tag, s)) is { } item) navHighlight.MoveTo(item);
         foreach (var i in navItems) NavColors(i, false);
@@ -340,7 +341,8 @@ public sealed partial class SettingsView : UserControl, IPanelView
 
     void Show(Section s)
     {
-        bool changed = s != current || navReset;
+        bool changed = s != current || navReset || smartPageOpen;
+        LeaveSmartPage();
         navBuild.Stop();
         navReset = false;
         current = s;
@@ -374,6 +376,8 @@ public sealed partial class SettingsView : UserControl, IPanelView
         if (!resetScroll && recordingBox is { IsLoaded: true }) { renderAfterRecording = true; return; }
         double offset = Scroller.VerticalOffset;
         foreach (var item in navItems) NavColors(item, false);
+        SmartHeader.Children.Clear();
+        SectionTitle.Visibility = Visibility.Visible;
         SectionTitle.Text = current.Name;
         SectionDesc.Text = current.Desc;
         SwapBeforeBuild();
