@@ -7,12 +7,12 @@ Import-Module (Join-Path $vs 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll'
 Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64' | Out-Null
 $native=Join-Path $root 'bin/native'
 New-Item -ItemType Directory -Force $native | Out-Null
-& cl.exe @('/nologo','/utf-8','/std:c++17','/EHsc','/MT','/LD',"$root/Native/Effect.cpp","/Fo$native/",'/link','/PDBALTPATH:%_PDB%',"/OUT:$native/Pane.Effect.dll",'windowsapp.lib','d2d1.lib','dxguid.lib',"/IMPLIB:$native/Pane.Effect.lib")
+& cl.exe @('/nologo','/utf-8','/std:c++20','/EHsc','/MT','/LD',"$root/Native/Effect.cpp","/Fo$native/",'/link','/PDBALTPATH:%_PDB%',"/OUT:$native/Pane.Effect.dll",'windowsapp.lib','d2d1.lib','dxguid.lib',"/IMPLIB:$native/Pane.Effect.lib")
 if($LASTEXITCODE-ne 0){throw '原生效果构建失败'}
-& cl.exe @('/nologo','/utf-8','/std:c++17','/EHsc','/MT','/LD',"$root/Native/DesktopCapture.cpp","/Fo$native/",'/link','/PDBALTPATH:%_PDB%',"/OUT:$native/Pane.Capture.dll",'d3d11.lib','dxgi.lib','windowsapp.lib','user32.lib',"/IMPLIB:$native/Pane.Capture.lib")
+& cl.exe @('/nologo','/utf-8','/std:c++20','/EHsc','/MT','/LD',"$root/Native/DesktopCapture.cpp","/Fo$native/",'/link','/PDBALTPATH:%_PDB%',"/OUT:$native/Pane.Capture.dll",'d3d11.lib','dxgi.lib','windowsapp.lib','user32.lib',"/IMPLIB:$native/Pane.Capture.lib")
 if($LASTEXITCODE-ne 0){throw 'DXGI 截图辅助库构建失败'}
 
-& cl.exe @('/nologo','/utf-8','/std:c++17','/EHsc','/MT','/LD',"$root/../Pane.Native/Screenshot.cpp","/Fo$native/",'/link','/PDBALTPATH:%_PDB%',"/OUT:$native/Pane.Screenshot.dll",'d3d11.lib','windowsapp.lib','user32.lib','gdi32.lib','ole32.lib','oleaut32.lib','uuid.lib',"/IMPLIB:$native/Pane.Screenshot.lib")
+& cl.exe @('/nologo','/utf-8','/std:c++20','/EHsc','/MT','/LD',"$root/../Pane.Native/Screenshot.cpp","/Fo$native/",'/link','/PDBALTPATH:%_PDB%',"/OUT:$native/Pane.Screenshot.dll",'d3d11.lib','windowsapp.lib','user32.lib','gdi32.lib','ole32.lib','oleaut32.lib','uuid.lib',"/IMPLIB:$native/Pane.Screenshot.lib")
 if($LASTEXITCODE-ne 0){throw '截图引擎构建失败'}
 
 $qrSources = @('quirc','identify','decode','version_db')
