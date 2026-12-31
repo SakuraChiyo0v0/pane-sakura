@@ -146,6 +146,7 @@ public sealed partial class App
     }
     bool DiagnosticCommand(){
         if(demo && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PANE_INSTANCE")) && Take("smart-probe",out _)){_ = ProbeSmart();return true;}
+        if(demo && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PANE_INSTANCE")) && Take("app-library-zoom-probe",out var zoomMode)){_ = ProbeAppLibraryZoom(zoomMode);return true;}
         if(demo && Take("arm-panel-exit",out var replay)){PreparePanelExitProbe(replay=="close");return true;}
         if(Take("peek-probe",out _)){_ = TaskbarPeekProbe();return true;}
         if(Take("app-library-blur-probe",out var receiver)){_ = AppLibraryBlurProbe(receiver);return true;}

@@ -9,8 +9,9 @@ static class Program
  static void Check(bool condition,string name){checks++;if(!condition)throw new Exception(name);}
  static async Task Main(string[] args){
   using var temporary = TestTemp.EnvironmentScope.Enter("Pane-App-");
-  if(args is ["--smart"]){
+  if(args is ["--smart"] or ["--library-zoom"]){
    var fixture=new PaneSettings(1,new(false,true,ThemeMode.Dark,"#FF5874C9",20,1,new(.2,.2,1,1,1,0),new(.2,.2,1,1,1,0)),new(new(KeyModifiers.Alt,32)),new(new(KeyModifiers.Ctrl,86)));
+   if(args[0]=="--library-zoom"){Console.WriteLine($"PASS library-zoom={AppLibraryZoomTests.Run(fixture)}");return;}
    Console.WriteLine($"PASS smart={SuperSmartTests.Run(fixture)} super184={SuperPanel184Tests.Run(fixture)}");
    return;
   }
@@ -73,6 +74,7 @@ static class Program
   checks+=WinVHotkey084Tests.Run(settings);
   checks+=SuperPanel184Tests.Run(settings);
   checks+=SuperSmartTests.Run(settings);
+  checks+=AppLibraryZoomTests.Run(settings);
   var legacyWords=System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();legacyWords.Remove("Words");legacyWords.Remove("Modules");
   var wordsDefaults=JsonSerializer.Deserialize(legacyWords.ToJsonString(),SettingsJson.Default.PaneSettings)!;
   Check(wordsDefaults.Words==new WordsSettings()&&wordsDefaults.Modules==null,"093 old settings defaults");

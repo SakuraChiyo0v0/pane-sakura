@@ -27,7 +27,25 @@ internal sealed record AppLibraryHost(Func<LauncherItem, Task> Open, ILauncherIt
 
 public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirstContent
 {
-    const double CellMin = 96, CellHeight = 108, CardCell = 96;
+    const double CellMin = 96, CardCell = 96, IconTop = 12, LabelGap = 7, MiniGap = 4;
+    int iconSize = AppLibraryIconSize.Default;
+    double IconSize => iconSize;
+    const double LabelSpace = 56;
+    double CellHeight => IconSize + LabelSpace;   // 上边距、图文间距、两行名字和下边距
+    double MiniSize => (IconSize - MiniGap) / 2 - Math.Round(IconSize / 9);
+    double IconRadius => IconSize / 4;
+    double GlyphSize => Math.Round(IconSize * 28 / AppLibraryIconSize.Default);
+    double MiniGlyphSize => Math.Round(MiniSize * 11 / 18);
+    CornerRadius MiniRadius => new(Math.Round(MiniSize / 4, MidpointRounding.AwayFromZero));
+
+    // 拖入、解散和图标拼图使用相同的中心。未显示在预览中的应用落到文件夹中央。
+    Point MiniCenter(Point at, int index)
+    {
+        double half = IconSize / 2;
+        if (index is < 0 or > 3) return new(at.X + half, at.Y + half);
+        double step = MiniSize + MiniGap;
+        return new(at.X + half + (index % 2 - .5) * step, at.Y + half + (index / 2 - .5) * step);
+    }
     /// <summary>悬停时图标放大（克制：只比原来大 5%，弹簧过渡 --dur-normal）。</summary>
     const float HoverScale = 1.05f;
     static readonly char[] Letters = [.. "ABCDEFGHIJKLMNOPQRSTUVWXYZ#"];
@@ -41,6 +59,7 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         public required Grid Icon;
         public required TextBlock Label;
         public required Border Plate;
+        public Border? HiddenBadge;
         public required string Signature;
         public AppLibraryApp? App;
         public AppLibraryFolder? Folder;
@@ -105,6 +124,11 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         // 换主题：格子、字母格里的画刷是建的时候拷过去的，全部重建（磨砂是旧主题的快照，一起重拍）
         ActualThemeChanged += (_, _) =>
         {
+            if (zoomSlider is not null)
+            {
+                HideZoom();
+                ZoomTrack.Content = zoomSlider = null;
+            }
             if (!showing || drag is not null) return;
             Land(follow: false);
             EndMorph(follow: false);
@@ -133,6 +157,7 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         var fast = TimeSpan.FromMilliseconds(GlassParameters.Token("PaneDurFast"));
         Card.ScaleTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(GlassParameters.Token("PaneDurNormal")) };
         Bubble.OpacityTransition = new ScalarTransition { Duration = fast };
+        InitializeZoom();
         PreviewKeyDown += OnKey;
         Root.PointerMoved += OnRootMoved;
         Root.PointerReleased += OnRootReleased;
@@ -164,8 +189,9 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         pointer.Rest();
         Width = PreferredSize.Width;
         Height = PreferredSize.Height;
-        bool arrange = ((App)Application.Current).Store.Current.AppLibrary.Arrange == AppLibraryArrange.Custom;
-        custom = arrange;
+        var settings = ((App)Application.Current).Store.Current.AppLibrary;
+        custom = settings.Arrange == AppLibraryArrange.Custom;
+        iconSize = settings.IconSize;
         MakeMode();
         MakeQuick();
         library?.Refresh();
@@ -191,6 +217,7 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         DiscardFrostPress();
         Disarm();
         showing = false;
+        HideZoom();
         WatchForeground(false);
         if (library != null) library.Changed -= Changed;
         StopLoop();
@@ -282,6 +309,7 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         HideClearButton(Input);
         var q = Input.Text.Trim();
         if (q == query) return;
+        HideZoom();
         query = q;
         selected = 0;
         HideMenu();
@@ -457,9 +485,9 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         cell = new Grid { Height = CellHeight, Padding = new Thickness(4, 12, 4, 0), IsHitTestVisible = false, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         cell.Children.Add(new TextBlock
         {
-            Text = l.ToString(), Width = 52, Height = 52, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+            Text = l.ToString(), Width = IconSize, Height = IconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
             TextAlignment = TextAlignment.Center, FontFamily = LetterProto.FontFamily, FontSize = LetterProto.FontSize, FontWeight = LetterProto.FontWeight,
-            Foreground = LetterProto.Foreground, Padding = new Thickness(0, 9, 0, 0),
+            Foreground = LetterProto.Foreground, Padding = new Thickness(0, (IconSize - 34) / 2, 0, 0),
         });
         ElementCompositionPreview.SetIsTranslationEnabled(cell, true);
         return letterCells[l] = cell;
@@ -527,7 +555,12 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         string sig = folder is not null
             ? "f|" + folder.Name + "|" + string.Join(",", FolderVisibleItems(folder).Take(4).Select(i => apps[i].Item.Icon.ImagePath ?? apps[i].Item.Icon.Glyph))
             : "a|" + app!.Item.Title + "|" + app.Item.Icon.ImagePath + "|" + app.Item.Icon.Glyph + "|" + app.Item.Icon.GradientFrom + (hiddenLook ? "|h" : "");
-        if (cache.TryGetValue(id, out var old) && old.Signature == sig) { old.App = app; old.Folder = folder; old.Hidden = hiddenLook; return old; }
+        if (cache.TryGetValue(id, out var old) && old.Signature == sig)
+        {
+            old.App = app; old.Folder = folder; old.Hidden = hiddenLook;
+            if (old.Icon.Width != IconSize) SizeTile(old);
+            return old;
+        }
         var t = Build(id, app, folder, hiddenLook, sig);
         if (old is not null)
         {
@@ -547,15 +580,13 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
 
     Tile Build(string id, AppLibraryApp? app, AppLibraryFolder? folder, bool hiddenLook, string sig)
     {
-        var icon = new Grid { Width = 52, Height = 52, CenterPoint = new Vector3(26, 26, 0),
-            ScaleTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(GlassParameters.Token("PaneDurNormal")) } };
-        FillIcon(icon, app, folder);
+        var icon = new Grid { ScaleTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(GlassParameters.Token("PaneDurNormal")) } };
         var plate = new Border
         {
-            Width = 64, Height = 64, CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 6, 0, 0),
+            Margin = new Thickness(0, IconTop - 6, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
             Background = SelectedProto.Background, BorderBrush = FillProto.BorderBrush, BorderThickness = new Thickness(1),
-            Opacity = 0, Scale = new Vector3(0.8f, 0.8f, 1), CenterPoint = new Vector3(32, 32, 0),
+            Opacity = 0, Scale = new Vector3(0.8f, 0.8f, 1),
             OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(GlassParameters.Token("PaneDurFast")) },
             ScaleTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(GlassParameters.Token("PaneDurNormal")) },
         };
@@ -565,42 +596,87 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
             TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, TextWrapping = TextWrapping.Wrap, MaxLines = 2,
             TextTrimming = TextTrimming.CharacterEllipsis, LineHeight = 15.6, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
         };
-        var stack = new StackPanel { Spacing = 7, Padding = new Thickness(4, 12, 4, 0) };
+        var stack = new StackPanel { Spacing = LabelGap, Padding = new Thickness(4, IconTop, 4, 0) };
         stack.Children.Add(icon);
         stack.Children.Add(name);
         var root = new Grid { Height = CellHeight, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         root.Children.Add(plate);
         root.Children.Add(stack);
+        Border? badge = null;
         if (hiddenLook)
         {
             icon.Opacity = 0.45;
             name.Opacity = 0.45;
             // 右上角小眼睛：这是已隐藏的应用
-            root.Children.Add(new Border
+            root.Children.Add(badge = new Border
             {
-                Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 8, 18, 0),
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(9),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
                 Background = SelectedProto.Background, BorderBrush = FillProto.BorderBrush, BorderThickness = new Thickness(1),
                 Child = Glyph("eye-off", 11, IconProto.Foreground),
             });
         }
         ElementCompositionPreview.SetIsTranslationEnabled(root, true);
         AutomationProperties.SetName(root, name.Text);
-        return new Tile { Id = id, Root = root, Icon = icon, Label = name, Plate = plate, Signature = sig, App = app, Folder = folder, Hidden = hiddenLook };
+        var tile = new Tile { Id = id, Root = root, Icon = icon, Label = name, Plate = plate, HiddenBadge = badge, Signature = sig, App = app, Folder = folder, Hidden = hiddenLook };
+        SizeTile(tile);
+        return tile;
     }
 
-    /// <summary>图标 52：真实图标；没有位图的画渐变图块 + 白色线条图标；Pane 的能力是中性底；文件夹是 2 × 2 的小图标拼图。</summary>
+    void SizeTile(Tile t)
+    {
+        t.Root.Height = CellHeight;
+        t.Icon.Width = t.Icon.Height = IconSize;
+        t.Icon.CenterPoint = new Vector3(iconSize / 2f, iconSize / 2f, 0);
+        double plate = IconSize + 12;
+        t.Plate.Width = t.Plate.Height = plate;
+        t.Plate.CornerRadius = new CornerRadius(plate / 4);
+        t.Plate.CenterPoint = new Vector3((float)plate / 2, (float)plate / 2, 0);
+        if (t.HiddenBadge is { } badge) badge.Margin = new Thickness(IconSize - 10, 8, 0, 0);
+        // 缩放时原地复用已有拼图和位图；滚轮每动一格都重新查文件、建控件会卡顿。
+        switch (t.Icon.Children)
+        {
+            case [Image image]:
+                image.Width = image.Height = IconSize;
+                break;
+            case [Border frame, Grid minis]:
+                frame.CornerRadius = new CornerRadius(IconRadius);
+                minis.Width = minis.Height = MiniSize * 2 + MiniGap;
+                foreach (var col in minis.ColumnDefinitions) col.Width = new GridLength(MiniSize);
+                foreach (var row in minis.RowDefinitions) row.Height = new GridLength(MiniSize);
+                foreach (var mini in minis.Children)
+                {
+                    if (mini is Image img) img.Width = img.Height = MiniSize;
+                    if (mini is Border { Child: PaneIcon g } b)
+                    {
+                        b.CornerRadius = MiniRadius;
+                        g.Width = g.Height = MiniGlyphSize;
+                    }
+                }
+                break;
+            case [Border background, PaneIcon glyph]:
+                background.CornerRadius = new CornerRadius(IconRadius);
+                glyph.Width = glyph.Height = GlyphSize;
+                break;
+            default:
+                FillIcon(t.Icon, t.App, t.Folder);
+                break;
+        }
+    }
+
+    /// <summary>真实图标；没有位图的画渐变图块 + 白色线条图标；Pane 的能力是中性底；文件夹是 2 × 2 的小图标拼图。</summary>
     void FillIcon(Grid icon, AppLibraryApp? app, AppLibraryFolder? folder)
     {
         icon.Children.Clear();
         if (folder is not null)
         {
-            icon.Children.Add(new Border { CornerRadius = new CornerRadius(13), Background = FillProto.Background, BorderBrush = FillProto.BorderBrush, BorderThickness = new Thickness(1) });
-            var grid = new Grid { Width = 40, Height = 40, ColumnSpacing = 4, RowSpacing = 4, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) });
+            icon.Children.Add(new Border { CornerRadius = new CornerRadius(IconRadius), Background = FillProto.Background, BorderBrush = FillProto.BorderBrush, BorderThickness = new Thickness(1) });
+            double side = MiniSize * 2 + MiniGap;
+            var grid = new Grid { Width = side, Height = side, ColumnSpacing = MiniGap, RowSpacing = MiniGap, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MiniSize) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(MiniSize) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(MiniSize) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(MiniSize) });
             int i = 0;
             foreach (var id in FolderVisibleItems(folder).Take(4))
             {
@@ -614,28 +690,28 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
             return;
         }
         var item = app!.Item;
-        if (Picture(item.Icon.ImagePath) is { } picture) { icon.Children.Add(new Image { Width = 52, Height = 52, Source = picture }); return; }
+        if (Picture(item.Icon.ImagePath) is { } picture) { icon.Children.Add(new Image { Width = IconSize, Height = IconSize, Source = picture }); return; }
         if (Gradient(item.Icon) is { } gradient)
         {
-            icon.Children.Add(new Border { CornerRadius = new CornerRadius(13), Background = gradient, BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x2E, 255, 255, 255)), BorderThickness = new Thickness(1) });
-            var g = Glyph(item.Icon.Glyph, 28, new SolidColorBrush(Microsoft.UI.Colors.White));
+            icon.Children.Add(new Border { CornerRadius = new CornerRadius(IconRadius), Background = gradient, BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x2E, 255, 255, 255)), BorderThickness = new Thickness(1) });
+            var g = Glyph(item.Icon.Glyph, GlyphSize, new SolidColorBrush(Microsoft.UI.Colors.White));
             g.StrokeWidth = 1.9;
             icon.Children.Add(g);
             return;
         }
-        icon.Children.Add(new Border { CornerRadius = new CornerRadius(13), Background = FillProto.Background, BorderBrush = FillProto.BorderBrush, BorderThickness = new Thickness(1) });
-        icon.Children.Add(Glyph(item.Icon.Glyph, 28, IconStrongProto.Foreground));
+        icon.Children.Add(new Border { CornerRadius = new CornerRadius(IconRadius), Background = FillProto.Background, BorderBrush = FillProto.BorderBrush, BorderThickness = new Thickness(1) });
+        icon.Children.Add(Glyph(item.Icon.Glyph, GlyphSize, IconStrongProto.Foreground));
     }
 
     FrameworkElement Mini(LauncherItem item)
     {
-        if (Picture(item.Icon.ImagePath) is { } picture) return new Image { Width = 18, Height = 18, Source = picture };
+        if (Picture(item.Icon.ImagePath) is { } picture) return new Image { Width = MiniSize, Height = MiniSize, Source = picture };
         var g = Gradient(item.Icon);
-        var glyph = Glyph(item.Icon.Glyph, 11, g is null ? IconProto.Foreground : new SolidColorBrush(Microsoft.UI.Colors.White));
+        var glyph = Glyph(item.Icon.Glyph, MiniGlyphSize, g is null ? IconProto.Foreground : new SolidColorBrush(Microsoft.UI.Colors.White));
         glyph.StrokeWidth = 2.2;
         return new Border
         {
-            CornerRadius = new CornerRadius(5), Background = g ?? SelectedProto.Background,
+            CornerRadius = MiniRadius, Background = g ?? SelectedProto.Background,
             BorderBrush = g is null ? FillProto.BorderBrush : null, BorderThickness = new Thickness(g is null ? 1 : 0), Child = glyph,
         };
     }
@@ -659,13 +735,13 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         return Windows.UI.Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v);
     }
 
-    // 同一个图标只解码一次，按 2 倍显示尺寸（52 DIP）解码；收起面板就清掉
+    // 同一面板内复用位图，按打开时的尺寸解码，缩放不重复读图
     static readonly Dictionary<string, BitmapImage> pictures = new(StringComparer.OrdinalIgnoreCase);
     ImageSource? Picture(string? path)
     {
         if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
         if (pictures.TryGetValue(path, out var cached)) return cached;
-        var image = new BitmapImage { DecodePixelWidth = 104, DecodePixelType = DecodePixelType.Logical };
+        var image = new BitmapImage { DecodePixelWidth = Math.Max(104, iconSize * 2), DecodePixelType = DecodePixelType.Logical };
         image.ImageOpened += (_, _) => imageRevision++;
         if (holdIcons) heldIcons.Add((image, path));
         else image.UriSource = new Uri(path);
@@ -761,6 +837,7 @@ public sealed partial class AppLibraryView : UserControl, IPanelView, IPanelFirs
         if (Menu.Visibility == Visibility.Visible) { MenuKey(e); return; }
         if (drag is not null) { if (e.Key == VirtualKey.Escape) { e.Handled = true; CancelDrag(render: true); } return; }
         if (ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), TitleBox)) return;
+        if (ZoomKey(e)) return;
         if (QuickKey(e)) { e.Handled = true; return; }
         bool ctrl = Down(VirtualKey.Control), alt = Down(VirtualKey.Menu), shift = Down(VirtualKey.Shift);
         switch (e.Key)

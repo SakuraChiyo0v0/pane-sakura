@@ -2890,6 +2890,10 @@
   <data name="AppLibrary_Search" xml:space="preserve"><value>搜尋應用</value></data>
   <data name="AppLibrary_ByLetter" xml:space="preserve"><value>按字母</value></data>
   <data name="AppLibrary_Custom" xml:space="preserve"><value>自訂</value></data>
+  <data name="AppLibrary_IconSize" xml:space="preserve"><value>圖示大小</value></data>
+  <data name="AppLibrary_IconSmaller" xml:space="preserve"><value>縮小圖示</value></data>
+  <data name="AppLibrary_IconLarger" xml:space="preserve"><value>放大圖示</value></data>
+  <data name="Settings_AppLibrary_IconSizeHint" xml:space="preserve"><value>按住 Ctrl 捲動滑鼠滾輪，按 Ctrl + 0 還原預設大小。</value></data>
   <data name="AppLibrary_Count" xml:space="preserve"><value>{0} 個應用</value></data>
   <data name="AppLibrary_Results" xml:space="preserve"><value>{0} 個結果</value></data>
   <data name="AppLibrary_NoResults" xml:space="preserve"><value>沒有找到應用</value></data>

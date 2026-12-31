@@ -119,6 +119,7 @@ public sealed partial class AppLibraryView
 
     void OpenFolder(string id, bool rename = false)
     {
+        HideZoom();
         if (!folders.ContainsKey(id)) return;
         var pending = frostPress is { Menu: false } f && f.Tile.Id == id ? f : null;
         HideMenu();
@@ -360,6 +361,7 @@ public sealed partial class AppLibraryView
 
     async Task OpenMenu(Tile tile, Point? at)
     {
+        HideZoom();
         HideMenu();
         int request = menuRequest;
         if (frostPress is not { Menu: true } existing || existing.Tile != tile)
@@ -629,6 +631,7 @@ public sealed partial class AppLibraryView
     // 点菜单外面收起；拖动、改名不受影响
     void OnRootPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (ZoomPanel.Visibility == Visibility.Visible && !PaneHover.Inside(ZoomPanel, e)) HideZoom();
         if (Menu.Visibility != Visibility.Visible) return;
         var p = e.GetCurrentPoint(Menu).Position;
         if (p.X >= 0 && p.Y >= 0 && p.X < Menu.ActualWidth && p.Y < Menu.ActualHeight) return;

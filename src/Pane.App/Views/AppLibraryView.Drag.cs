@@ -9,7 +9,7 @@
 //   拿起：浮起的图标从原位、原大小（悬停时 1.05）出现，弹到 1.08（--dur-normal --ease-spring），阴影淡入；原格图标同一帧换掉（被浮起的图标盖着），名字淡出（--dur-fast）。
 //   放下：浮起的图标从松手处飞到最终格子（服务改完、重排以后再量，让位后的新位置、滚动偏移都算在内），同时缩回 1 倍、阴影淡出
 //     （--ease-glide，时长按距离在 --dur-normal 到 --dur-slow 之间）；到位那一帧拆掉浮起的图标、换回格子里的图标，名字再淡入。
-//     放进 / 合成文件夹：缩进文件夹图标里这个应用的小格（缩到 18/52、后半程淡出），到了再放大一下文件夹 / 打开改名。
+//     放进 / 合成文件夹：缩进文件夹图标里这个应用的小格（缩到预览尺寸、后半程淡出），到了再放大一下文件夹 / 打开改名。
 //   飞回途中再按下、开始新的拖动、收起面板或落点被重排挪走：立刻收尾（拖动层清空、格子恢复）。
 //   选中框（2026-12-11，用户反馈「飞回格子后高亮框突然出现」）：拿起时淡出（--dur-fast --ease-smooth，和名字淡出同一节奏）；
 //     飞行中藏着；到位那一帧在选中的格子上淡入（--dur-fast --ease-smooth，和名字淡入同一节奏、同一帧开始），不从别处滑过来。
@@ -37,7 +37,6 @@ public sealed partial class AppLibraryView
 {
     /// <summary>拿起后浮起的图标比原来大 8%。</summary>
     const float LiftScale = 1.08f;
-    const double IconSize = 52;
 
     /// <summary>浮起的图标：XAML 只管跟手的位置（DragLayer 里的 Canvas.Left / Top），拿起、飞回的缩放、位移、透明度和阴影都在合成层上。</summary>
     sealed class Ghost
@@ -223,7 +222,7 @@ public sealed partial class AppLibraryView
     Point IconAt(Tile t)
     {
         var board = t.Root.Parent as UIElement ?? (cardTiles.Contains(t) ? CardBoard : Board);
-        return board.TransformToVisual(Root).TransformPoint(new Point(t.At.X + (t.At.Width - IconSize) / 2, t.At.Y + 12));
+        return board.TransformToVisual(Root).TransformPoint(new Point(t.At.X + (t.At.Width - IconSize) / 2, t.At.Y + IconTop));
     }
 
     Ghost MakeGhost(Tile t)
@@ -238,7 +237,7 @@ public sealed partial class AppLibraryView
         var c = visual.Compositor;
         var parts = new List<IDisposable>();
         T Keep<T>(T value) where T : IDisposable { parts.Add(value); return value; }
-        // 阴影（原型 0 12px 28px rgb(0 0 0 / 0.3)）：真实图标照它自己的透明边，渐变图块、Pane 能力、文件夹是圆角 13 的方块
+        // 阴影（原型 0 12px 28px rgb(0 0 0 / 0.3)）：真实图标照它自己的透明边，渐变图块、Pane 能力、文件夹是圆角方块
         var shadow = Keep(c.CreateDropShadow());
         shadow.Color = Microsoft.UI.Colors.Black;
         shadow.BlurRadius = 28;
@@ -249,7 +248,7 @@ public sealed partial class AppLibraryView
         {
             var shape = Keep(c.CreateRoundedRectangleGeometry());
             shape.Size = new Vector2((float)IconSize);
-            shape.CornerRadius = new Vector2(13);
+            shape.CornerRadius = new Vector2((float)IconRadius);
             var fill = Keep(c.CreateSpriteShape(shape));
             fill.FillBrush = Keep(c.CreateColorBrush(Microsoft.UI.Colors.White));
             var mask = Keep(c.CreateShapeVisual());
@@ -353,8 +352,9 @@ public sealed partial class AppLibraryView
         if (over is not null)
         {
             // 图标中心区（左右各放宽 4、上下 6）算「落在上面」，其余算格子两侧
-            double cx = over.At.X + over.At.Width / 2, top = over.At.Y + 12;
-            bool center = local.X > cx - 30 && local.X < cx + 30 && local.Y > top - 6 && local.Y < top + 58;
+            double cx = over.At.X + over.At.Width / 2, top = over.At.Y + IconTop;
+            double radius = Math.Min(IconSize / 2 + 4, over.At.Width / 2 - 8);
+            bool center = Math.Abs(local.X - cx) < radius && local.Y > top - 6 && local.Y < top + IconSize + 6;
             bool draggingFolder = d.Source.Folder is not null;
             zone = !center ? "edge"
                 : draggingFolder ? null                       // 文件夹不能放进文件夹，也不和应用合成
@@ -536,17 +536,15 @@ public sealed partial class AppLibraryView
         Fly(g, new Landing { Ghost = g, Tile = home, Card = card, Icon = faint ? 0.3 : 0 }, IconAt(home), 1);
     }
 
-    // 缩进文件夹：飞到文件夹图标里这个应用的小格（2 × 2 拼图，18 见方、间距 4、左上 6），不在前四个就飞到中心；缩到小格大小
+    // 缩进文件夹：飞到文件夹图标里这个应用的小格（2 × 2 拼图），不在前四个就飞到中心；缩到小格大小
     void FlyInto(Ghost g, string folderId, string appId, Action? then, bool opens = false)
     {
         var l = new Landing { Ghost = g, Then = then, Opens = opens };
         if (tiles.Find(t => t.Id == folderId) is not { } ft) { Fly(g, l, null, 1); return; }
         var at = IconAt(ft);
         int i = folders.TryGetValue(folderId, out var f) ? FolderVisibleItems(f).ToList().IndexOf(appId) : -1;
-        const double mini = 18;
-        var slot = i is >= 0 and < 4 ? new Point(at.X + 6 + i % 2 * 22, at.Y + 6 + i / 2 * 22) : new Point(at.X + 17, at.Y + 17);
-        // 浮起的图标绕中心缩放：中心对准小格中心
-        Fly(g, l, new Point(slot.X + mini / 2 - IconSize / 2, slot.Y + mini / 2 - IconSize / 2), (float)(mini / IconSize));
+        var center = MiniCenter(at, i);
+        Fly(g, l, new Point(center.X - IconSize / 2, center.Y - IconSize / 2), (float)(MiniSize / IconSize));
     }
 
     /// <summary>

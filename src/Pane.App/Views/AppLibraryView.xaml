@@ -93,7 +93,7 @@
             <c:ScrollFade Thumb="True">
                 <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" IsTabStop="False"
                               ViewChanged="OnViewChanged" SizeChanged="OnScrollerSizeChanged">
-                    <StackPanel x:Name="Contents" Padding="16,4,8,16">
+                    <StackPanel x:Name="Contents" Background="Transparent" Padding="16,4,8,16">
                         <TextBlock x:Name="ResultsLabel" Padding="8,12,8,2" Visibility="Collapsed" CharacterSpacing="40" FontWeight="SemiBold"
                                    FontFamily="{StaticResource PaneFontUi}" FontSize="{StaticResource PaneTextXs}" Foreground="{ThemeResource PaneText3Brush}"/>
                         <Grid x:Name="BoardHost">
@@ -156,7 +156,7 @@
                     </Border>
                     <ScrollViewer x:Name="CardScroller" Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" IsTabStop="False"
                                   ViewChanged="OnCardViewChanged">
-                        <Grid x:Name="CardHost" Padding="12,4,12,4" HorizontalAlignment="Center">
+                        <Grid x:Name="CardHost" Background="Transparent" Padding="12,4,12,4" HorizontalAlignment="Center">
                             <Canvas x:Name="CardHighlight" IsHitTestVisible="False"/>
                             <Canvas x:Name="CardBoard" Background="Transparent" PointerPressed="OnBoardPressed" RightTapped="OnBoardRightTapped"
                                     PointerMoved="OnBoardHover" PointerExited="OnBoardLeave"/>
@@ -168,6 +168,39 @@
                 </Grid>
             </Grid>
         </Grid>
+
+        <!-- 临时缩放条独立于滚动内容，缩放不改列数，也不挤占网格。 -->
+        <Border x:Name="ZoomPanel" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                Width="336" Margin="0,0,0,22" Padding="10,7" CornerRadius="14" Visibility="Collapsed"
+                BorderBrush="{ThemeResource PaneStrokeBrush}" BorderThickness="1">
+            <Border.Background><SolidColorBrush Color="{ThemeResource PaneTintColor}" Opacity="0.97"/></Border.Background>
+            <StackPanel Spacing="2">
+                <Grid Height="28">
+                    <StackPanel Orientation="Horizontal" Spacing="9" Margin="7,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind loc:Strings.AppLibrary_IconSize}" FontFamily="{StaticResource PaneFontUi}"
+                                   FontSize="{StaticResource PaneTextMd}" FontWeight="SemiBold" Foreground="{ThemeResource PaneText1Brush}"/>
+                        <TextBlock x:Name="ZoomNumber" FontFamily="{StaticResource PaneFontUi}"
+                                   FontSize="{StaticResource PaneTextMd}" Foreground="{ThemeResource PaneText2Brush}"/>
+                    </StackPanel>
+                    <Button x:Name="ZoomReset" Style="{StaticResource PaneIconButton}" HorizontalAlignment="Right"
+                            Width="Auto" MinWidth="68" Height="28" IsTabStop="True" Click="OnZoomReset">
+                        <TextBlock Text="{x:Bind loc:Strings.Common_ResetDefaults}" Margin="7,0" FontFamily="{StaticResource PaneFontUi}"
+                                   FontSize="{StaticResource PaneTextSm}" Foreground="{StaticResource PaneAccentBrush}"/>
+                    </Button>
+                </Grid>
+                <Grid Height="30">
+                    <Button x:Name="ZoomOut" Style="{StaticResource PaneIconButton}" HorizontalAlignment="Left" Width="30" Height="30"
+                            IsTabStop="True" AutomationProperties.Name="{x:Bind loc:Strings.AppLibrary_IconSmaller}" Click="OnZoomOut">
+                        <TextBlock Text="−" FontSize="21"/>
+                    </Button>
+                    <ContentControl x:Name="ZoomTrack" HorizontalAlignment="Center" VerticalAlignment="Center" IsTabStop="False"/>
+                    <Button x:Name="ZoomIn" Style="{StaticResource PaneIconButton}" HorizontalAlignment="Right" Width="30" Height="30"
+                            IsTabStop="True" AutomationProperties.Name="{x:Bind loc:Strings.AppLibrary_IconLarger}" Click="OnZoomIn">
+                        <TextBlock Text="+" FontSize="21"/>
+                    </Button>
+                </Grid>
+            </StackPanel>
+        </Border>
 
         <!-- 底栏：账号、设置、资源管理器 | 选中项按 Enter / Ctrl+K 做什么（拖动时说松开会怎样）| 睡眠、重启、关机（AppLibraryView.Quick.cs） -->
         <Grid x:Name="FootBar" Grid.Row="2" Padding="11,0,11,0" ColumnSpacing="12" BorderBrush="{ThemeResource PaneStrokeBrush}" BorderThickness="0,1,0,0">

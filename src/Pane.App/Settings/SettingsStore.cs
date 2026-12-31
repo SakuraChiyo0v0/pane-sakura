@@ -170,6 +170,17 @@ public sealed class SettingsStore
         Update(s => HotkeyPolicy.SetBase(HotkeyPolicy.IsAction(id) ? HotkeyPolicy.SetOverride(s, id, null) : s, id, value));
     }
 
+    internal bool TrySaveLibraryIconSize(int size)
+    {
+        size = AppLibraryIconSize.Normalize(size);
+        try
+        {
+            Update(s => s.AppLibrary.IconSize == size ? s : s with { AppLibrary = s.AppLibrary with { IconSize = size } });
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     internal bool TrySaveLibraryLayout(AppLibraryLayout? expected, AppLibraryLayout layout)
     {
         lock (writeLock)

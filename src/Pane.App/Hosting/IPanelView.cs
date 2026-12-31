@@ -22,6 +22,8 @@ public interface IPanelOpeningSize { Size? OpeningSize { get; } }
 /// 免得面板和文字先出来、图标过一会儿才补上。最多等 <see cref="GlassPanel.FirstContentWaitMs"/>，超时照常出现。
 /// </summary>
 public interface IPanelFirstContent { Task FirstContent { get; } }
+/// <summary>接收直接发给宿主或 XAML 子窗的 Ctrl + 垂直滚轮。返回 true 表示本次滚动已消费。</summary>
+internal interface IPanelCtrlWheel { bool OnCtrlWheel(int delta); }
 // Center：工作区正中，改尺寸时保持居中（手势提示框，设计加）
 // Tray：托盘菜单，贴着右键那一刻的鼠标点、往任务栏的反方向展开（设计加，2026-10-30，做法照 NovelAIPromptStudio）
 public enum PanelPlacement { UpperCenter, Pointer, BottomCenter, Center, Tray, Exact }

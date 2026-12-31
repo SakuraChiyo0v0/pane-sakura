@@ -1,7 +1,7 @@
 // 应用库：解散文件夹的过渡（设计负责人，2026-12-11，原型 prototype/app-library.html「解散文件夹的过渡」，docs/design.md「应用库 · 解散」）。
 // 用户反馈「文件夹里只有两个应用，拖出一个后文件夹直接消失，没有过渡」。参考 iOS / Launchpad：
 //   文件夹底（连同不出来的小图标）淡出、缩到 0.92（--dur-normal --ease-smooth），文件夹名淡出（--dur-fast --ease-smooth）；
-//   出来的每个应用从 2 × 2 拼图里自己那一小格（18 / 52；不在前四个就从文件夹中心淡入）放大飞到自己的最终格子
+//   出来的每个应用从 2 × 2 拼图里自己那一小格（不在前四个就从文件夹中心淡入）放大飞到自己的最终格子
 //   （--ease-glide，时长按距离同拖动落点：--dur-normal ～ --dur-slow），名字在飞行的最后 --dur-fast 里淡入、和图标同时到位
 //   （原地变回应用时就是文件夹名淡成应用名）；到位那一帧拆掉飞的图标、换回格子里的图标。周围的格子、字母格照常让位（Place 的滑动）。
 //   选中框：原来就在文件夹上（右键「解散文件夹」）→ 跟着出来的第一个应用滑过去（自定义时原地不动）；
@@ -71,7 +71,7 @@ public sealed partial class AppLibraryView
         if (hovered is { } h && h.Id == shot.Id) Hover(null);
         var m = morph = new Morph { Reveal = reveal ? pick : null };
         var origin = Board.TransformToVisual(MorphLayer).TransformPoint(default);
-        Point icon = new(shot.At.X + (shot.At.Width - IconSize) / 2, shot.At.Y + 12);
+        Point icon = new(shot.At.X + (shot.At.Width - IconSize) / 2, shot.At.Y + IconTop);
         var c = ElementCompositionPreview.GetElementVisual(MorphLayer).Compositor;
         var smooth = PaneSwitch.Ease(c, "PaneEaseSmooth");
         var glide = PaneSwitch.Ease(c, "PaneEaseGlide");
@@ -93,14 +93,14 @@ public sealed partial class AppLibraryView
         gone.Duration = Dur("PaneDurNormal");
         Batch(c, m, () => { pv.StartAnimation("Scale", shrink); pv.StartAnimation("Opacity", gone); }, null);
 
-        // 文件夹名：格子里名字的位置（上 12 + 图标 52 + 间距 7），淡出
+        // 文件夹名：格子里名字的位置，淡出
         var name = new TextBlock
         {
             Text = shot.Name, Width = Math.Max(0, shot.At.Width - 8), FontFamily = NameProto.FontFamily, FontSize = NameProto.FontSize, Foreground = NameProto.Foreground,
             TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis,
             LineHeight = 15.6, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, IsHitTestVisible = false,
         };
-        Put(name, origin.X + shot.At.X + 4, origin.Y + shot.At.Y + 71);
+        Put(name, origin.X + shot.At.X + 4, origin.Y + shot.At.Y + IconTop + IconSize + LabelGap);
         var nv = ElementCompositionPreview.GetElementVisual(name);
         Batch(c, m, () => Fade(nv, 0, Dur("PaneDurFast")), null);
 
@@ -109,8 +109,8 @@ public sealed partial class AppLibraryView
         foreach (var t in outs)
         {
             int i = shot.Shown.IndexOf(t.Id);
-            Point start = i >= 0 ? new(icon.X + 15 + i % 2 * 22, icon.Y + 15 + i / 2 * 22) : new(icon.X + IconSize / 2, icon.Y + IconSize / 2);
-            Point final = new(t.At.X + (t.At.Width - IconSize) / 2, t.At.Y + 12);
+            Point start = MiniCenter(icon, i);
+            Point final = new(t.At.X + (t.At.Width - IconSize) / 2, t.At.Y + IconTop);
             double dx = start.X - IconSize / 2 - final.X, dy = start.Y - IconSize / 2 - final.Y;
             var time = FlightTime(Math.Sqrt(dx * dx + dy * dy));
             var fly = new Grid { Width = IconSize, Height = IconSize, IsHitTestVisible = false };
@@ -119,7 +119,7 @@ public sealed partial class AppLibraryView
             ElementCompositionPreview.SetIsTranslationEnabled(fly, true);
             var fv = ElementCompositionPreview.GetElementVisual(fly);
             fv.CenterPoint = new Vector3((float)IconSize / 2, (float)IconSize / 2, 0);
-            float mini = (float)(18 / IconSize);
+            float mini = (float)(MiniSize / IconSize);
             fv.Properties.InsertVector3("Translation", new Vector3((float)dx, (float)dy, 0));
             fv.Scale = new Vector3(mini, mini, 1);
             if (i < 0) fv.Opacity = 0;
@@ -229,7 +229,7 @@ public sealed partial class AppLibraryView
         foreach (var (t, f) in m.Flying)
         {
             if (!tiles.Contains(t)) { EndMorph(); return; }
-            double x = t.At.X + (t.At.Width - IconSize) / 2, y = t.At.Y + 12;
+            double x = t.At.X + (t.At.Width - IconSize) / 2, y = t.At.Y + IconTop;
             if (Math.Abs(x - f.Final.X) > 0.5 || Math.Abs(y - f.Final.Y) > 0.5) { EndMorph(); return; }
         }
     }

@@ -290,6 +290,7 @@
     "Launcher_System_Workplace": "存取公司或學校資源",
     "Launcher_Explorer": "檔案總管",
     "AppLibrary_Explorer": "檔案總管",
+    "Settings_AppLibrary_IconSizeHint": "按住 Ctrl 捲動滑鼠滾輪，按 Ctrl + 0 還原預設大小。",
     "Launcher_CommandEmptyRecycleBin": "清理資源回收筒",
     "Launcher_Properties": "內容",
     "Launcher_SystemCredentials": "認證管理員",

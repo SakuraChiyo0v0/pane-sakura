@@ -49,10 +49,11 @@ namespace Pane
     {
         sealed class IconLibrary(IReadOnlyList<AppLibraryApp> apps) : IAppLibrary
         {
-            public AppLibrarySnapshot Current { get; } = new(apps, [], [.. apps.Select(a => a.Item.Id)], new HashSet<string>(), true);
+            public AppLibrarySnapshot Current { get; init; } = new(apps, [], [.. apps.Select(a => a.Item.Id)], new HashSet<string>(), true);
             public event EventHandler? Changed { add { } remove { } }
             public void Refresh() { }
-            public IReadOnlyList<AppLibraryApp> Search(string query) => [];
+            public IReadOnlyList<AppLibraryApp> Search(string query) =>
+                [.. Current.Apps.Where(a => !Current.Hidden.Contains(a.Item.Id) && a.Item.Title.Contains(query, StringComparison.OrdinalIgnoreCase))];
             public string CreateFolder(string name, IReadOnlyList<string> items, int index = -1) => "";
             public void RenameFolder(string folderId, string name) { }
             public void Dissolve(string folderId) { }

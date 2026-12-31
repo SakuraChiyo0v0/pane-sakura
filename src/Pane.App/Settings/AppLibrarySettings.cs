@@ -3,10 +3,33 @@ namespace Pane.Settings;
 public enum AppLibraryArrange { Alphabet, Custom }
 public enum StartTarget { Launcher, AppLibrary }
 
-public sealed record AppLibrarySettings(Hotkey? Hotkey = null, AppLibraryArrange Arrange = AppLibraryArrange.Alphabet, bool AutoFolders = true)
+public sealed record AppLibrarySettings(Hotkey? Hotkey = null, AppLibraryArrange Arrange = AppLibraryArrange.Alphabet, bool AutoFolders = true,
+    int IconSize = AppLibraryIconSize.Default)
 {
     public static Hotkey DefaultHotkey { get; } = new(KeyModifiers.Ctrl | KeyModifiers.Alt, 32);
     public AppLibraryLayout? Layout { get; init; }
+
+    // 图标只占格子内部的空间。固定列宽，不随缩放重排文件夹。
+    int iconSize = AppLibraryIconSize.Normalize(IconSize);
+    public int IconSize { get => iconSize; init => iconSize = AppLibraryIconSize.Normalize(value); }
+}
+
+internal static class AppLibraryIconSize
+{
+    public const int Min = 40, Max = 84, Default = 52, Step = 4;
+
+    public static int Normalize(int size) =>
+        (Math.Clamp(size, Min, Max) + Step / 2) / Step * Step;
+
+    // 高精度滚轮可能把一个刻度拆成多次事件；反向时舍弃上一方向的余量。
+    public static int Wheel(int size, int delta, ref int remainder)
+    {
+        if (Math.Sign(remainder) != Math.Sign(delta)) remainder = 0;
+        long total = (long)remainder + delta;
+        int next = (int)Math.Clamp(size + total / 120 * Step, Min, Max);
+        remainder = next == Max && total > 0 || next == Min && total < 0 ? 0 : (int)(total % 120);
+        return next;
+    }
 }
 
 public sealed record AppLibraryFolderSettings(string Id, string Name, string[] Items, bool Auto);

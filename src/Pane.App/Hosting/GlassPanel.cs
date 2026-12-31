@@ -469,8 +469,14 @@ public sealed partial class GlassPanel : IDisposable
         int diameter=(int)(2*parameters.Current.PanelRadius*dpi);
         windows.ClipInput(Native.CreateRoundRectRgn(0,0,width+1,height+1,diameter,diameter));
     }
+    // 传统 WM_MOUSEWHEEL 不一定转换成 XAML 的 PointerWheelChanged。只在视图接收时
+    // 截断本条消息，不能再交给子窗或父窗重复滚动。其它面板和普通滚轮仍走系统默认路径。
+    bool CtrlWheel(nuint w) => (w & 0x0c) == 0x08 && Shown && view is IPanelCtrlWheel receiver &&
+        receiver.OnCtrlWheel(unchecked((short)(w >> 16)));
+
     nint ChildWndProc(nint h,uint m,nuint w,nint l,nuint id,nuint data) {
         if(Closing)return Native.DefSubclassProc(h,m,w,l);
+        if(m==0x20a && CtrlWheel(w))return 0;
         if(RecordingNavigation(m,l))return 1;
         if(m==0x53 && RecordingFunctionKey?.Invoke()==true)return 1; // WM_HELP：本次 F1 用于录入
         if(m==0x84 && settingsWindow){var hit=HitTest(l);if(hit!=1)return -1;}
@@ -497,6 +503,7 @@ public sealed partial class GlassPanel : IDisposable
             if(m==0x10){HideForTeardown();return 0;}
             return Native.DefWindowProcW(h,m,w,l);
         }
+        if(h==Input && m==0x20a && CtrlWheel(w))return 0;
         if(settingsWindow && h==Input && HandlePreview(m,l))return 0;
         if(RecordingNavigation(m,l))return 1;
         if(m==0x53 && RecordingFunctionKey?.Invoke()==true)return 1;

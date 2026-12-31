@@ -13,7 +13,9 @@ namespace Pane.Views.Controls;
 
 public sealed partial class PaneSlider : UserControl
 {
-    const double TrackWidth = 180, Thumb = 16;
+    const double Thumb = 16;
+    readonly double trackWidth;
+    internal bool IsDragging => dragging;
     readonly double min, max, step;
     readonly Border fillPart;
     readonly Border thumb = new()
@@ -26,13 +28,14 @@ public sealed partial class PaneSlider : UserControl
     double value;
     bool dragging;
 
-    public PaneSlider(double min, double max, double step, double value, Brush fill, Brush stroke, Brush accent)
+    public PaneSlider(double min, double max, double step, double value, Brush fill, Brush stroke, Brush accent, double trackWidth = 180)
     {
+        this.trackWidth = trackWidth;
         this.min = min; this.max = max; this.step = step; this.value = Math.Clamp(value, min, max);
         IsTabStop = true;
         var track = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = fill, BorderBrush = stroke, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
         fillPart = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        var root = new Grid { Width = TrackWidth, Height = 18, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        var root = new Grid { Width = trackWidth, Height = 18, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         root.Children.Add(track); root.Children.Add(fillPart); root.Children.Add(thumb);
         Content = root;
         FocusRing.Attach(this, root, 9);
@@ -56,7 +59,7 @@ public sealed partial class PaneSlider : UserControl
     public event EventHandler<double>? ValueChanged;
     public event EventHandler<double>? Committed;
 
-    void Drag(double x) => Set(min + Math.Clamp((x - Thumb / 2) / (TrackWidth - Thumb), 0, 1) * (max - min));
+    void Drag(double x) => Set(min + Math.Clamp((x - Thumb / 2) / (trackWidth - Thumb), 0, 1) * (max - min));
 
     void Set(double v)
     {
@@ -69,8 +72,8 @@ public sealed partial class PaneSlider : UserControl
     void Place()
     {
         double p = max > min ? (value - min) / (max - min) : 0;
-        thumb.Margin = new Thickness(p * (TrackWidth - Thumb), 0, 0, 0);
-        fillPart.Width = Math.Max(4, Thumb / 2 + p * (TrackWidth - Thumb));
+        thumb.Margin = new Thickness(p * (trackWidth - Thumb), 0, 0, 0);
+        fillPart.Width = Math.Max(4, Thumb / 2 + p * (trackWidth - Thumb));
     }
 
     void Grow(bool down)

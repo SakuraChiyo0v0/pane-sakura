@@ -2,6 +2,9 @@
 // docs/design.md「应用库」「托盘菜单自定义」）。
 using Pane.Localization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Pane.Views.Controls;
 using Pane.Settings;
 using Pane.Contracts;
 
@@ -22,7 +25,8 @@ public sealed partial class SettingsView
             .. ModuleGate.On(ModuleIds.Launcher) ? StartKeyRows() : [],
             Row(Strings.Settings_AppLibrary_Arrange, Strings.Settings_AppLibrary_ArrangeDescription,
                 Seg([("alpha", Strings.AppLibrary_ByLetter), ("custom", Strings.AppLibrary_Custom)], a.Arrange == AppLibraryArrange.Custom ? "custom" : "alpha",
-                    v => SaveAppLibrary(x => x with { Arrange = v == "custom" ? AppLibraryArrange.Custom : AppLibraryArrange.Alphabet })))]);
+                    v => SaveAppLibrary(x => x with { Arrange = v == "custom" ? AppLibraryArrange.Custom : AppLibraryArrange.Alphabet }))),
+            LibraryIconSizeRow(a.IconSize)]);
 
         // 重置布局：点两次确认（同数据分区的「清理」），3 秒不点第二次就复原
         var reset = Button(libraryResetArmed ? Strings.Settings_AppLibrary_ResetConfirm : Strings.Settings_AppLibrary_ResetLayout, libraryResetArmed ? null : "refresh", () =>
@@ -53,7 +57,45 @@ public sealed partial class SettingsView
         Group(Strings.Settings_AppLibrary_Hidden, hidden.ToArray(), Strings.Settings_AppLibrary_HiddenDescription);
     }
 
-    string? libraryNote;
+    FrameworkElement LibraryIconSizeRow(int size)
+    {
+        var value = new TextBlock { Width = 26, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            FontFamily = MonoProto.FontFamily, FontSize = 12, Foreground = SmallProto.Foreground };
+        var slider = new PaneSlider(AppLibraryIconSize.Min, AppLibraryIconSize.Max, AppLibraryIconSize.Step, size,
+            FillProto.Background, FillProto.BorderBrush, Accent());
+        AutomationProperties.SetName(slider, Strings.AppLibrary_IconSize);
+        var reset = Button(Strings.Common_ResetDefaults, null, () => SaveLibrarySize(AppLibraryIconSize.Default));
+        void ShowSize(int v)
+        {
+            value.Text = v.ToString();
+            Enable(reset, v != AppLibraryIconSize.Default);
+        }
+        void Refresh()
+        {
+            if (slider.IsDragging) return;
+            int v = app.Store.Current.AppLibrary.IconSize;
+            slider.Value = v;
+            ShowSize(v);
+        }
+        // 设置页保持打开时，也跟随应用库里 Ctrl + 滚轮保存的结果。
+        void Changed(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(Refresh);
+        slider.Loaded += (_, _) => { app.Store.Changed += Changed; Refresh(); };
+        slider.Unloaded += (_, _) => app.Store.Changed -= Changed;
+        slider.ValueChanged += (_, v) => ShowSize((int)v);
+        slider.Committed += (_, v) => SaveLibrarySize((int)v);
+        ShowSize(size);
+        return Row(Strings.AppLibrary_IconSize, librarySizeError ?? Strings.Settings_AppLibrary_IconSizeHint, slider, value, reset);
+    }
+
+    void SaveLibrarySize(int size)
+    {
+        if (app.Store.TrySaveLibraryIconSize(size)) return;
+        librarySizeError = Strings.Settings_SaveFailed;
+        Render();
+        _ = ResetNote(() => librarySizeError = null);
+    }
+
+    string? libraryNote, librarySizeError;
 
     async Task DisarmLibraryReset()
     {

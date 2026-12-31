@@ -108,6 +108,7 @@ Press `Tab` in the launcher to open three windows that stay open when they lose 
 </picture></p>
 
 - **Two arrangements**: *By letter* groups apps by initial (pinyin for Chinese names) with an A–Z index on the right — click to jump, hold and drag to scrub; *Custom* keeps the order you drag them into
+- Hold `Ctrl` and scroll in the app library to resize icons. The column count and order stay the same. Pane remembers the size on this device. Press `Ctrl+0` to reset it or use the slider in **Settings → App library**.
 - **Folders**: drag one app onto another and pause to make a folder, drop onto a folder to add, drag out of an open folder to remove; a folder with only one app left dissolves itself. Apps installed as a suite (such as Office or Visual Studio) go into a folder named after their Start menu folder
 - **Pane's own features** — clipboard, screenshot, memos, power timer and more — sit in a “Pane” folder and, like apps, can be pinned to the launcher home or given a shortcut
 - Right-click or `Ctrl+K`: run as administrator, pin to launcher home, move to folder, hide from the app library, open file location, uninstall; hidden apps still show up in launcher search
