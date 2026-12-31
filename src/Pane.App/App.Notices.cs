@@ -62,5 +62,6 @@ public sealed partial class App
 
     // seen 为 null（工程迁移前）当作已看过，避免新装的用户也看到「已更新到」
     static bool Newer(string running, string? seen) =>
-        seen != null && Version.TryParse(running, out var r) && (seen == "0" || Version.TryParse(seen, out var s) && SetupFiles.ReleaseVersion(r) > SetupFiles.ReleaseVersion(s));
+        seen != null && SetupFiles.IsReleaseVersion(running) &&
+        (seen == "0" || SetupFiles.IsReleaseVersion(seen) && SetupFiles.CompareVersions(running, seen) > 0);
 }

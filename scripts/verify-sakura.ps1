@@ -1,6 +1,6 @@
 ﻿# 检查完整安装包和便携包是否对应同一份清单。只读取打包内容，不启动安装程序。
 param(
-    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [Parameter(Mandatory)][ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+(?:-sakura\.[1-9][0-9]*)?\z', Options='None')][string]$Version,
     [string]$Artifacts,
     [string]$ExportDirectory
 )
@@ -19,7 +19,7 @@ foreach ($line in Get-Content -LiteralPath "$Artifacts/SHA256SUMS.txt" -Encoding
     $hash = $Matches[1]
     $name = $Matches[2]
     if ($hashes.ContainsKey($name)) { throw "重复条目 $name" }
-    if ($name -cnotin $expected -and $name -cnotmatch ('^Pane-Patch-\d+\.\d+\.\d+-' + [regex]::Escape($Version) + '\.zip$')) {
+    if ($name -cnotin $expected -and $name -cnotmatch ('^Pane-Patch-[0-9]+\.[0-9]+\.[0-9]+(?:-sakura\.[1-9][0-9]*)?-' + [regex]::Escape($Version) + '\.zip$')) {
         throw "非发布文件 $name"
     }
     if ((Get-FileHash -LiteralPath "$Artifacts/$name" -Algorithm SHA256).Hash -ne $hash) { throw "文件校验未通过 $name" }
@@ -41,9 +41,16 @@ try {
         $root = Join-Path $work $kind
         $binary = Get-Item -LiteralPath "$root/Pane.App.exe"
         $info = $binary.VersionInfo
-        if ("$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $Version -or
+        if ("$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne ($Version -split '-')[0] -or
+            ($info.ProductVersion -split '\+')[0] -cne $Version -or
             $info.CompanyName -ne 'SakuraChiyo0v0' -or $info.ProductName -ne 'Pane Sakura') { throw '主程序版本或来源不符' }
-        foreach ($file in @('Pane.Maintenance.exe','Uninstall Pane.exe','bin/pane.exe','resources.pri','Pane.Native.dll','LICENSE','LICENSE-EXCEPTION.md','THIRD_PARTY_NOTICES.md')) {
+        foreach ($component in @('Pane.Maintenance.exe','Uninstall Pane.exe','bin/pane.exe')) {
+            $metadata = (Get-Item -LiteralPath "$root/$component").VersionInfo
+            if (($metadata.ProductVersion -split '\+')[0] -cne $Version -or $metadata.FileVersion -ne $info.FileVersion) {
+                throw "组件版本不一致 $component"
+            }
+        }
+        foreach ($file in @('resources.pri','Pane.Native.dll','LICENSE','LICENSE-EXCEPTION.md','THIRD_PARTY_NOTICES.md')) {
             if (!(Test-Path -LiteralPath "$root/$file" -PathType Leaf)) { throw "缺少 $file" }
         }
         & dotnet $tool manifest $root $Version "$work/check.json"

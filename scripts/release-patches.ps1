@@ -1,5 +1,6 @@
 ﻿param([string]$Stage,[string]$Dist,[string]$Version,[switch]$SkipHistory)
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'release-version.ps1')
 $project=Join-Path $PSScriptRoot 'delta/Pane.Delta.csproj'
 & dotnet @('build',$project,'-c','Release','--nologo') | Out-Host
 if($LASTEXITCODE){throw '补丁工具构建失败'}
@@ -18,9 +19,10 @@ if($SkipHistory){return}
 try {
     $releases=& gh @('release','list','--repo','SakuraChiyo0v0/pane-sakura','--exclude-drafts','--exclude-pre-releases','--limit','100','--json','tagName')
     if($LASTEXITCODE){throw '无法列出公开版本'}
+    $currentKey=Get-PaneVersionKey $Version
     $history=@(($releases -join '') | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object {
-        $_.tagName -match '^v\d+\.\d+\.\d+$' -and [version]$_.tagName.Substring(1) -lt [version]$Version
-    } | Sort-Object { [version]$_.tagName.Substring(1) } -Descending | Select-Object -First 5)
+        $_.tagName -cmatch '\Av[0-9]+\.[0-9]+\.[0-9]+(?:-sakura\.[1-9][0-9]*)?\z' -and (Get-PaneVersionKey $_.tagName.Substring(1)) -lt $currentKey
+    } | Sort-Object { Get-PaneVersionKey $_.tagName.Substring(1) } -Descending | Select-Object -First 5)
 } catch {Write-Warning "跳过历史补丁：$($_.Exception.Message)";return}
 # 同时生成两个补丁，限制 MSDelta 处理大型可执行文件时的峰值内存。
 $pending=[Collections.Generic.List[object]]::new()

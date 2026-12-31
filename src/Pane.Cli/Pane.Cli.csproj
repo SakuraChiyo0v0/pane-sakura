@@ -19,9 +19,9 @@
     </Exec>
     <PropertyGroup Condition="'$(_PaneReleaseVersion)' != ''">
       <Version>$(_PaneReleaseVersion)</Version>
-      <VersionPrefix>$(_PaneReleaseVersion)</VersionPrefix>
-      <AssemblyVersion>$(_PaneReleaseVersion).0</AssemblyVersion>
-      <FileVersion>$(_PaneReleaseVersion).0</FileVersion>
+      <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Replace('$(_PaneReleaseVersion)', '-.*$', ''))</VersionPrefix>
+      <AssemblyVersion>$(VersionPrefix).0</AssemblyVersion>
+      <FileVersion>$(VersionPrefix).0</FileVersion>
       <InformationalVersion>$(_PaneReleaseVersion)</InformationalVersion>
     </PropertyGroup>
   </Target>

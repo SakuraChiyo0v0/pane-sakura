@@ -29,7 +29,7 @@ try {
     if(!$Rollback){New-Item -ItemType Directory -Path $stage|Out-Null;foreach($item in Get-ChildItem -LiteralPath $source -Force){Copy-Item -LiteralPath $item.FullName -Destination $stage -Recurse};Write-Host '已复制 AOT 文件到 app.new'}
     if(!$Rollback -and !(Test-Path -LiteralPath (Join-Path $stage 'Uninstall Pane.exe'))){
         $v=[Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $stage 'Pane.App.exe'))
-        $version="$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"
+        $version=Get-PaneProductVersion $v
         $helperBuild=Join-Path $repo ('src/Pane.Setup/bin/script-'+[Guid]::NewGuid().ToString('N'))
         & dotnet @('publish',(Join-Path $repo 'src/Pane.Setup/Pane.Setup.csproj'),'-c','Release','-r','win-x64',"-p:Version=$version",'-p:AssemblyName=Uninstall Pane','-o',$helperBuild)
         if($LASTEXITCODE -ne 0){throw '卸载程序构建失败'}

@@ -85,15 +85,43 @@ internal static class SetupFiles
     public static string? VersionOf(string exe)
     {
         if (!File.Exists(exe)) return null;
-        var value = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion;
-        return Version.TryParse(value, out var version) ? $"{version.Major}.{version.Minor}.{version.Build}" : null;
+        var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe);
+        if (!Version.TryParse(info.FileVersion, out var file)) return null;
+        var product = info.ProductVersion?.Split('+')[0];
+        // PE 文件版本的第四段是构建计数，真正的 Sakura 修订号只在产品版本中。
+        if (product != null && TrySakura(product, out var upstream, out _) && upstream == ReleaseVersion(file))
+            return product;
+        return ReleaseVersion(file).ToString();
     }
+
+    static bool TrySakura(string text, out Version? upstream, out int revision)
+    {
+        upstream = null;
+        revision = 0;
+        const string marker = "-sakura.";
+        int split = text.IndexOf(marker, StringComparison.Ordinal);
+        if (split <= 0 || !Version.TryParse(text[..split], out upstream) || upstream.Build < 0 ||
+            upstream.Revision >= 0 || upstream.ToString() != text[..split]) return false;
+        var suffix = text.AsSpan(split + marker.Length);
+        return !suffix.IsEmpty && suffix[0] != '0' && !suffix.ContainsAnyExceptInRange('0', '9') &&
+            int.TryParse(suffix, out revision);
+    }
+
+    // 下载地址和缓存文件名仅接受完整的稳定版本，不接受构建元数据或其它后缀。
+    internal static bool IsReleaseVersion(string? text) => text != null &&
+        (TrySakura(text, out _, out _) ||
+         (System.Text.RegularExpressions.Regex.IsMatch(text, @"\A[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\z") && Version.TryParse(text, out _)));
+
     public static int CompareVersions(string first, string second) => Parse(first).CompareTo(Parse(second));
     internal static Version ReleaseVersion(Version version) => new(version.Major, version.Minor, Math.Max(0, version.Build));
-    static Version Parse(string text)
+
+    // 旧的纯数字 2.4.0 早于所有带后缀的正式版。先区分序列，再按基线、修订号比较。
+    static (bool Sakura, Version Upstream, int Revision) Parse(string text)
     {
-        var version = Version.Parse(text.Split('+')[0]);
-        return ReleaseVersion(version);
+        string value = text.Split('+')[0];
+        return TrySakura(value, out var upstream, out int revision)
+            ? (true, upstream!, revision)
+            : (false, ReleaseVersion(Version.Parse(value)), 0);
     }
 }
 

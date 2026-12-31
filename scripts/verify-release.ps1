@@ -1,5 +1,5 @@
 ﻿param(
-    [Parameter(Mandatory=$true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [Parameter(Mandatory=$true)][ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+(?:-sakura\.[1-9][0-9]*)?\z', Options='None')][string]$Version,
     [switch]$FakeServer,
     [string]$Artifacts
 )

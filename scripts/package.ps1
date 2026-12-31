@@ -38,7 +38,8 @@ else {
 if(!(Test-Path -LiteralPath "$source/Pane.App.exe")){throw '缺少 AOT 构建'}
 $v=[Diagnostics.FileVersionInfo]::GetVersionInfo("$source/Pane.App.exe")
 $builtVersion="$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"
-if($builtVersion -ne $version){throw "应用版本 $builtVersion 与待打包版本 $version 不一致，请重新构建"}
+$productVersion=($v.ProductVersion -split '\+')[0]
+if($builtVersion -ne ($version -split '-')[0] -or $productVersion -cne $version){throw "应用版本 $productVersion 与待打包版本 $version 不一致，请重新构建"}
 $fileVersion="$builtVersion.$($v.FilePrivatePart)"
 $stage=Join-Path $work 'payload'
 New-Item -ItemType Directory -Path $stage | Out-Null
@@ -103,7 +104,7 @@ $raw=Get-ChildItem -LiteralPath $source -Recurse -File | Measure-Object Length -
 $manifest=Join-Path $dist "Pane-Manifest-$version.json"
 Assert-ForbiddenFiles -Files @($installer,$releaseInstaller,$manifest,$sums) -Rules $rules
 foreach($attachment in $attachments | Select-Object -Skip 3){
-    if([IO.Path]::GetFileName($attachment) -notmatch ('^Pane-Patch-(\d+\.\d+\.\d+)-'+[regex]::Escape($version)+'\.zip$')){throw "未知附件：$attachment"}
+    if([IO.Path]::GetFileName($attachment) -cnotmatch ('^Pane-Patch-([0-9]+\.[0-9]+\.[0-9]+(?:-sakura\.[1-9][0-9]*)?)-'+[regex]::Escape($version)+'\.zip$')){throw "未知附件：$attachment"}
     $from=$Matches[1]
     Assert-ReleasePatch -Patch $attachment -Baseline (Join-Path $dist "sakura-payloads/$from") -Manifest $manifest -From $from -To $version -Rules $rules
 }

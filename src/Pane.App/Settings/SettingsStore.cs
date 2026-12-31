@@ -1,3 +1,4 @@
+using System.Reflection;
 using Pane.Localization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -124,7 +125,13 @@ public sealed class SettingsStore
     }
 
     readonly object writeLock=new();
-    internal static string CurrentVersion()=>typeof(SettingsStore).Assembly.GetName().Version is {} v?$"{v.Major}.{v.Minor}.{Math.Max(0,v.Build)}":"0.1.0";
+    internal static string CurrentVersion()
+    {
+        var assembly = typeof(SettingsStore).Assembly;
+        var product = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
+        if (product?.Contains("-sakura.", StringComparison.Ordinal) == true) return product;
+        return assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{Math.Max(0,v.Build)}" : "0.1.0";
+    }
     public void Save(PaneSettings value)
     {
         lock(writeLock)SaveCore(value);

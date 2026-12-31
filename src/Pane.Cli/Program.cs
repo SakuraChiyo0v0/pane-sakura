@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
@@ -83,7 +84,10 @@ internal sealed class Entry(string[] args, CancellationToken interrupt)
     {
         get
         {
-            var version = typeof(Entry).Assembly.GetName().Version;
+            var assembly = typeof(Entry).Assembly;
+            var product = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
+            if (product?.Contains("-sakura.", StringComparison.Ordinal) == true) return product;
+            var version = assembly.GetName().Version;
             return version == null ? "0.0.0" : $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}";
         }
     }

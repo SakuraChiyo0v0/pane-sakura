@@ -150,6 +150,13 @@ function Remove-PaneLegacyRegistration {
     if(Test-PaneRegistrationTarget $legacy){Set-PaneRegistration $null -Legacy}
     else{Write-Warning '保留旧卸载登记，安装目标不一致'}
 }
+function Get-PaneProductVersion([Diagnostics.FileVersionInfo]$Info) {
+    $base="$($Info.FileMajorPart).$($Info.FileMinorPart).$($Info.FileBuildPart)"
+    $product=($Info.ProductVersion -split '\+')[0]
+    if ($product -cmatch ('\A'+[regex]::Escape($base)+'-sakura\.[1-9][0-9]*\z')) { return $product }
+    return $base
+}
+
 function Register-PaneInstallation {
     $exe=Join-Path $Root 'app/Pane.App.exe'
     $uninstaller=Join-Path $Root 'Uninstall Pane.exe'
@@ -157,7 +164,7 @@ function Register-PaneInstallation {
     $version=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     $bytes=(Get-ChildItem -LiteralPath (Join-Path $Root 'app') -File -Recurse | Measure-Object Length -Sum).Sum
     Set-PaneRegistration @{
-        DisplayName='Pane Sakura';DisplayVersion="$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart)";Publisher='SakuraChiyo0v0'
+        DisplayName='Pane Sakura';DisplayVersion=(Get-PaneProductVersion $version);Publisher='SakuraChiyo0v0'
         DisplayIcon=$exe;InstallLocation=$Root;EstimatedSize=[int][Math]::Min([int]::MaxValue,[Math]::Ceiling($bytes/1024))
         UninstallString=$uninstallCommand;NoModify=1;NoRepair=1
     }

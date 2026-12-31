@@ -172,7 +172,7 @@ internal sealed partial class UpdateService
         if (root.GetProperty("code").GetInt32() != 0) throw new InvalidDataException();
         string version = root.GetProperty("data").GetProperty("version_name").GetString() ?? "";
         if (version.StartsWith('v')) version = version[1..];
-        if (!Regex.IsMatch(version, @"^\d+\.\d+\.\d+(\.\d+)?$")) throw new InvalidDataException();
+        if (!SetupFiles.IsReleaseVersion(version)) throw new InvalidDataException();
         return version;
     }
     MirrorTicket? Ticket(JsonElement data)

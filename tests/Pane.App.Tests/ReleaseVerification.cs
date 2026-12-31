@@ -4,6 +4,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Pane.Contracts;
+using Pane.Services.Setup;
 using Pane.Services.Updates;
 
 internal static class ReleaseVerification
@@ -37,8 +38,8 @@ internal static class ReleaseVerification
     // 用正式客户端的检查、下载和恢复逻辑验收公开渠道。安装请求只交给记录器。
     public static async Task CheckSakuraChannel(string version, string expectedHash)
     {
-        if (!Version.TryParse(version, out var number) || number.Build < 0 || number.Revision >= 0 ||
-            expectedHash.Length != 64 || !expectedHash.All(Uri.IsHexDigit)) throw new ArgumentException("需要三段版本号和安装包摘要");
+        if (!SetupFiles.IsReleaseVersion(version) || version.Split('-')[0].Count(c => c == '.') != 2 ||
+            expectedHash.Length != 64 || !expectedHash.All(Uri.IsHexDigit)) throw new ArgumentException("需要稳定版本号和安装包摘要");
         string root = Path.Combine(Path.GetTempPath(), "Pane-channel-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(12));

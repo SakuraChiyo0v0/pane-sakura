@@ -6,6 +6,8 @@ Enable **智能动作** in **设置 → 超级面板**. Select `{"name":"Sakura"
 
 **Existing Pane users** should back up `%APPDATA%\Pane` first. The installer uses the existing installation and profile. Updates come from this repository. To try the portable build, exit Pane and extract the whole ZIP to a separate directory.
 
+Stable releases use `v<upstream>-sakura.<revision>`. For example, `v2.3.0-sakura.1` starts the new numbering on Pane 2.3.0. The revision increases with each release and starts at 1 again on a new upstream version. **Pane Sakura 2.4.0 users** need to install the new version manually once to resume in-app updates.
+
 <p align="center">
 <a href="https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.jpg">

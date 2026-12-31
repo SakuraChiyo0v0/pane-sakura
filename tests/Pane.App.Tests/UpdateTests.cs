@@ -74,6 +74,35 @@ internal static class UpdateTests
                 Reject(() => svc.ValidateUrl("https://unrelated.githubusercontent.com/test"));
                 Reject(() => svc.ValidateUrl("http://release-assets.githubusercontent.com/test"));
             }
+            const string first = "2.3.0-sakura.1", ninth = "2.3.0-sakura.9", tenth = "2.3.0-sakura.10";
+            Check(SetupFiles.CompareVersions(first, "2.4.0") > 0, "Sakura follows the legacy release");
+            Check(SetupFiles.CompareVersions(tenth, ninth) > 0, "numeric revision");
+            Check(SetupFiles.CompareVersions(tenth, "2.3.1-sakura.1") < 0, "new upstream resets revision");
+            Check(SetupFiles.CompareVersions(first + "+abc", first) == 0, "ignore build metadata");
+            Check(SetupFiles.CompareVersions("1.0.0.831", "1.0.0") == 0, "legacy PE build");
+            foreach (var invalid in new[] { "2.3.0-sakura.0", "2.3.0-sakura.01", "2.03.0-sakura.1",
+                         "2.3.0.1-sakura.1", "2.3.0-sakura.2147483648", "2.3.0-sakura.１", "2.3.0-beta.1",
+                         "2.3.0-Sakura.1", first + "\n", first + "+abc", first + "/file", "2.4.0\n" })
+                Check(!SetupFiles.IsReleaseVersion(invalid), "invalid release " + invalid);
+            await using (var feed = new UpdateServer { Version = tenth })
+            {
+                string profile = Path.Combine(root, "revision");
+                UpdateService Client(string current) => new(current, profile, () => false,
+                    _ => throw new Exception("unexpected installation"), feed.Url);
+                using (var client = Client(ninth))
+                {
+                    await client.CheckAsync(default);
+                    Check(client.State == UpdateState.Available && client.Latest?.Version == tenth, "Sakura upgrade");
+                    await client.DownloadAsync(default);
+                    Check(client.State == UpdateState.Ready, "Sakura download");
+                }
+                using (var restored = Client(ninth))
+                    Check(restored.State == UpdateState.Ready && restored.Latest?.Version == tenth, "Sakura restore");
+                using var installed = Client(tenth);
+                feed.Version = "2.4.0";
+                await installed.CheckAsync(default);
+                Check(installed.State == UpdateState.UpToDate, "no downgrade to legacy release");
+            }
             count += await IncrementalUpdateTests.Run(root);
             using var service = Service();
             Check(service.FailedStep == null, "Idle 没有失败阶段");

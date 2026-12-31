@@ -100,7 +100,7 @@ internal sealed partial class UpdateService : IUpdateService, IDisposable
             if (!tag.StartsWith('v')) throw new InvalidDataException();
             string version = tag[1..];
             if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean() ||
-                !Regex.IsMatch(version, @"^\d+\.\d+\.\d+(\.\d+)?$") || SetupFiles.CompareVersions(version, CurrentVersion) <= 0)
+                !SetupFiles.IsReleaseVersion(version) || SetupFiles.CompareVersions(version, CurrentVersion) <= 0)
             { Set(UpdateState.UpToDate); return; }
             string name = $"Pane-Setup-{version}.exe";
             var files = root.GetProperty("assets").EnumerateArray().ToArray();
@@ -244,7 +244,7 @@ internal sealed partial class UpdateService : IUpdateService, IDisposable
             string record = Path.Combine(directory, "ready.json");
             if (!File.Exists(record)) return;
             var cache = JsonSerializer.Deserialize(File.ReadAllText(record), ReleaseNotesJson.Default.CachedUpdate);
-            if (cache?.Release is not {} release || !Regex.IsMatch(release.Version, @"^\d+\.\d+\.\d+(\.\d+)?$")) return;
+            if (cache?.Release is not {} release || !SetupFiles.IsReleaseVersion(release.Version)) return;
             if (source == ProductionSource && (cache.Origin != UpdateOrigin.GitHub || release.PageUrl != Page(release.Version))) return;
             if (SetupFiles.CompareVersions(release.Version, CurrentVersion) <= 0)
             {

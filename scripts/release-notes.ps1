@@ -1,5 +1,6 @@
 ﻿param([Parameter(Mandatory=$true)][string]$Source,[Parameter(Mandatory=$true)][string]$Output,[Parameter(Mandatory=$true)][string]$Version,[string]$Date=(Get-Date -Format 'yyyy-MM-dd'))
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'release-version.ps1')
 # 先全部校验，再写生成目录；源文件永不改写。
 $notes=@();$versions=@{}
 foreach($file in Get-ChildItem -LiteralPath $Source -Filter '*.json' -File){
@@ -18,9 +19,7 @@ foreach($file in Get-ChildItem -LiteralPath $Source -Filter '*.json' -File){
             $note | Add-Member -NotePropertyName version -NotePropertyValue $Version
             $note | Add-Member -NotePropertyName date -NotePropertyValue $Date -Force
         }
-        if($note.version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$'){throw '无效 version'}
-        $v=[version]$note.version
-        $key='{0}.{1}.{2}.{3}' -f $v.Major,$v.Minor,$v.Build,[Math]::Max(0,$v.Revision)
+        $key=Get-PaneVersionKey $note.version
         if($versions.ContainsKey($key)){throw "重复版本，与 $($versions[$key]) 冲突"}
         $versions[$key]=$file.Name
         $notes+=,$note
@@ -29,7 +28,8 @@ foreach($file in Get-ChildItem -LiteralPath $Source -Filter '*.json' -File){
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
 # 单个汇总文件避免增量构建残留旧 next 版本。
 [IO.File]::WriteAllText((Join-Path $Output 'catalog.json'),(ConvertTo-Json -InputObject @($notes) -Depth 8),[Text.UTF8Encoding]::new($false))
-$current=$notes | Where-Object { [version]$_.version -eq [version]$Version } | Select-Object -First 1
+$currentKey=Get-PaneVersionKey $Version
+$current=$notes | Where-Object { (Get-PaneVersionKey $_.version) -eq $currentKey } | Select-Object -First 1
 $blocks = @()
 $banner = "docs/images/release/v$Version.png"
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot "../$banner") -PathType Leaf) {

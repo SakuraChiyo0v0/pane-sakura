@@ -6,6 +6,8 @@
 
 **已有 Pane 用户**请先备份 `%APPDATA%\Pane`。安装版沿用原有安装位置、设置和启动入口，升级后从本仓库获取更新。想单独试用时，先退出正在运行的 Pane，再将便携包完整解压到独立目录。
 
+版本号采用 `v上游版本-sakura.修订号`。例如，`v2.3.0-sakura.1` 是基于 Pane 2.3.0 的首个新编号版本。同一基线按发布顺序递增，切换上游版本后从 1 开始。**Pane Sakura 2.4.0 用户**请手动下载安装包，覆盖安装一次，之后可继续在应用内更新。
+
 <p align="center">
 <a href="https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.jpg">

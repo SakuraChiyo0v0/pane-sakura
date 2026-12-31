@@ -52,7 +52,7 @@ internal sealed partial class UpdateService
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token).ConfigureAwait(false));
             var root = json.RootElement;
             var version = root.GetProperty("version").GetString() ?? "";
-            if (!Regex.IsMatch(version, @"\A[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\z")) throw new InvalidDataException();
+            if (!SetupFiles.IsReleaseVersion(version)) throw new InvalidDataException();
             if (SetupFiles.CompareVersions(version, CurrentVersion) <= 0) return true;
             availableAt = DateTimeOffset.FromUnixTimeSeconds(root.GetProperty("available_at").GetInt64());
             var published = DateTimeOffset.FromUnixTimeSeconds(root.GetProperty("published_at").GetInt64());
