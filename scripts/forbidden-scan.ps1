@@ -13,17 +13,38 @@ function Mask-Example([string]$Value) {
     [regex]::Replace($Value,$pattern,[Text.RegularExpressions.MatchEvaluator]{param($m) ' ' * $m.Length})
 }
 $ForbiddenEncodings=@([Text.Encoding]::UTF8,[Text.Encoding]::GetEncoding(28591),[Text.Encoding]::Unicode)
+# 仅 Sakura 策略显式标注的完整样例可比对指纹。保留其他策略的原始判定。
+function Test-PanePublicExample([string]$File,[Text.RegularExpressions.Match]$Match) {
+    if ([IO.Path]::GetFileName($File) -cne 'Pane.App.exe' -or !$Match.Groups['PaneExample'].Success) { return $false }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $digest = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Match.Value))).Replace('-', '') }
+    finally { $sha.Dispose() }
+    return $digest -in @(
+        '6c3ab6f0b5c329016ebb8b915dac286e612200926f54dddd6e856887b279e24d'
+        '9a6e7e88e9c603135827d6e838b2644b95ed1c82d3773617e631f117d8467e5b'
+        '421082414150d101882effdbbb2e9b926f27e39406778d73f52215eef88f3fdf'
+        '8d2ee8a6e452efa363a3b328a1dd0d73ba6ec85c6bf415788fe08fc4a80af62c'
+        'd427c5fb8c63cd5d9be1f084b60286c098b23365c1ca5f23426bcdd7d812aac8'
+        'c46c5a27554f16fe7e08701dead3f19fbcccbf5b04f89f641e5f4613a0e4a184'
+    )
+}
 function Assert-ForbiddenFiles([string[]]$Files,[regex[]]$Rules) {
     $hits=[Collections.Generic.List[string]]::new()
+    $examples=0
     foreach($file in $Files){
         $bytes=[IO.File]::ReadAllBytes($file)
         foreach($encoding in $ForbiddenEncodings){
             $content=Mask-Example ($encoding.GetString($bytes))
             for($i=0;$i -lt $Rules.Count;$i++){
-                if($Rules[$i].IsMatch($content)){$hits.Add("$file : 规则 $($i+1)，$($encoding.WebName)")}
+                foreach($hit in $Rules[$i].Matches($content)){
+                    if(Test-PanePublicExample $file $hit){$examples++;continue}
+                    $hits.Add("$file : 规则 $($i+1)，$($encoding.WebName)")
+                    break
+                }
             }
         }
     }
+    if($examples){Write-Host "已核对固定公开示例 $examples 处（含不同解码）"}
     if($hits.Count){$hits | Write-Host;throw "打包扫描失败：$($hits.Count) 个命中（含不同解码）"}
     Write-Host "打包扫描通过：$($Files.Count) 个文件，$($Rules.Count) 条规则，UTF-8 / Latin-1 / UTF-16LE，0 命中"
 }

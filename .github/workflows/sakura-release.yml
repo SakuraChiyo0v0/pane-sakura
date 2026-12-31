@@ -1,0 +1,124 @@
+name: Pane Sakura Release
+run-name: Pane Sakura v${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '稳定版版本号，例如 2.4.0'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pane-sakura-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  GH_PROMPT_DISABLED: '1'
+
+jobs:
+  build:
+    if: github.repository == 'SakuraChiyo0v0/pane-sakura' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: 核对版本、源码和工具链
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $next = & ./scripts/print-release-version.ps1 -NotesDirectory ./src/Pane.App/ReleaseNotes
+          if ($env:VERSION -cnotmatch '^\d+\.\d+\.\d+$' -or $next -cne $env:VERSION) { throw "Expected version $next" }
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Unexpected revision' }
+          if (git tag -l "v$env:VERSION") { throw 'Existing tag' }
+          $sdk = dotnet --list-sdks | ForEach-Object { if ($_ -match '^(10\.0\.\d+) ') { [version]$Matches[1] } } | Sort-Object -Descending | Select-Object -First 1
+          if (!$sdk) { throw 'Missing .NET 10 SDK' }
+          @{sdk = @{version = "$sdk"}} | ConvertTo-Json | Set-Content global.json -Encoding utf8
+          dotnet --version
+      - name: 构建安装包、便携包和增量更新
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./scripts/package.ps1 -PolicyPath ./scripts/sakura-package-policy.md
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+      - name: 验证智能动作、升级、安装登记和便携模式
+        shell: pwsh
+        run: |
+          $app = './tests/Pane.App.Tests'
+          dotnet run --project $app -c Release -- --smart
+          if ($LASTEXITCODE) { throw 'Smart actions' }
+          foreach ($suite in @('--updates','--portable-only','--157')) {
+            dotnet run --project $app -c Release --no-build -- $suite
+            if ($LASTEXITCODE) { throw $suite }
+          }
+          dotnet run --project ./tests/Pane.Cloud.Tests -c Release -- --updates
+          if ($LASTEXITCODE) { throw 'Cloud compatibility' }
+          ./scripts/verify-release.ps1 -Version $env:VERSION -FakeServer
+          ./scripts/verify-sakura.ps1 -Version $env:VERSION -ExportDirectory ./release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: release/
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x64
+          path: release
+      - name: 校验草稿附件并发布稳定版
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = $env:GITHUB_REPOSITORY
+          $tag = "v$env:VERSION"
+          if ($repo -cne 'SakuraChiyo0v0/pane-sakura' -or $tag -cnotmatch '^v\d+\.\d+\.\d+$') { throw 'Bad release target' }
+          $head = gh api "repos/$repo/commits/main" --jq .sha
+          if ($LASTEXITCODE -or $head -ne $env:GITHUB_SHA) { throw 'Main has changed' }
+          $assets = @('SHA256SUMS.txt')
+          foreach ($line in Get-Content -LiteralPath ./release/SHA256SUMS.txt) {
+            if ($line -cnotmatch '^([a-f0-9]{64})  (Pane-[a-zA-Z0-9.-]+\.(?:exe|json|zip))$') { throw 'Invalid checksums' }
+            $file = $Matches[2]
+            if ($file -in $assets -or (Get-FileHash "./release/$file").Hash -ne $Matches[1]) { throw "Checksum error $file" }
+            $assets += $file
+          }
+          if (Compare-Object ($assets + 'release-notes.md') @(Get-ChildItem ./release -File -Name)) { throw 'Unexpected files' }
+          $paths = @($assets | ForEach-Object { "./release/$_" })
+          gh release create $tag @paths --repo $repo --target $env:GITHUB_SHA --draft --title "Pane Sakura $tag" --notes-file ./release/release-notes.md
+          if ($LASTEXITCODE) { throw 'Draft creation failed' }
+          $draft = gh release view $tag --repo $repo --json databaseId,isDraft,targetCommitish | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$draft.isDraft -or $draft.targetCommitish -ne $env:GITHUB_SHA) { throw 'Draft mismatch' }
+          $info = gh api "repos/$repo/releases/$($draft.databaseId)" | ConvertFrom-Json
+          if ($LASTEXITCODE -or (Compare-Object $assets @($info.assets.name))) { throw 'Draft asset mismatch' }
+          foreach ($asset in $info.assets) {
+            $path = "./release/$($asset.name)"
+            $digest = 'sha256:' + (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant()
+            if ($asset.state -ne 'uploaded' -or $asset.digest -cne $digest -or $asset.size -ne (Get-Item $path).Length) { throw "Draft digest mismatch $($asset.name)" }
+          }
+          gh release edit $tag --repo $repo --draft=false --latest
+          if ($LASTEXITCODE) { throw 'Release publication failed' }
+          $sha = gh api "repos/$repo/commits/$tag" --jq .sha
+          if ($LASTEXITCODE -or $sha -ne $env:GITHUB_SHA) { throw 'Unexpected release commit' }
+          "Released [Pane Sakura $tag](https://github.com/$repo/releases/tag/$tag)" >> $env:GITHUB_STEP_SUMMARY

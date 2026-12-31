@@ -20,6 +20,7 @@ static class Program
   if(args is ["--148"]){await Selection148();return;}
   if(args is ["--desktop-shell-probe",var probe]){SetupLaunchTests.Probe(probe);return;}
   if(args.Length==4 && args[0]=="--uninstall-child-fixture"){File.WriteAllText(args[1],JsonSerializer.Serialize(args.Skip(2).ToArray()));Environment.ExitCode=7;return;}
+  if(args is ["--verify-sakura-channel",var stableVersion,var installerHash]){await ReleaseVerification.CheckSakuraChannel(stableVersion,installerHash);return;}
   if(args.Length is 3 or 4 && args[0]=="--verify-release") { await ReleaseVerification.Run(args[1],args[2],args.Length==4 && args[3]=="--fake-server");return; }
   if(args is ["--fonts"]){try{await FontTests.Run();}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}return;}
   if(args is ["--updates"]){try{int total=await UpdateTests.Run();total+=await MirrorUpdateTests.Run();Console.WriteLine($"PASS update suites assertions={total}");}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}return;}

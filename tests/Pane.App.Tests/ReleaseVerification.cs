@@ -34,6 +34,49 @@ internal static class ReleaseVerification
         Console.WriteLine("PASS portable Pane/data/settings.json; Roaming/Pane=absent; Local/Pane=absent; exit=0");
     }
 
+    // 用正式客户端的检查、下载和恢复逻辑验收公开渠道。安装请求只交给记录器。
+    public static async Task CheckSakuraChannel(string version, string expectedHash)
+    {
+        if (!Version.TryParse(version, out var number) || number.Build < 0 || number.Revision >= 0 ||
+            expectedHash.Length != 64 || !expectedHash.All(Uri.IsHexDigit)) throw new ArgumentException("需要三段版本号和安装包摘要");
+        string root = Path.Combine(Path.GetTempPath(), "Pane-channel-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(12));
+        var cancellation = timeout.Token;
+        try
+        {
+            string? requested = null;
+            UpdateService Client(string v) => new(v, root, () => false, file => requested = file);
+            using (var current = Client(version))
+            {
+                await current.CheckAsync(cancellation);
+                if (current.State != UpdateState.UpToDate || current.CheckedFrom != UpdateOrigin.GitHub)
+                    throw new InvalidDataException(current.Error ?? "已安装版本检查错误");
+            }
+            using (var previous = Client("0.0.0"))
+            {
+                await previous.CheckAsync(cancellation);
+                if (previous.State != UpdateState.Available || previous.Latest?.PageUrl != UpdateService.Page(version) ||
+                    previous.Latest.Version != version || previous.Latest.Incremental || previous.Latest.Details?.Items.Count is not > 0)
+                    throw new InvalidDataException(previous.Error ?? "稳定版版本、说明或地址不符");
+                await previous.DownloadAsync(cancellation);
+                if (previous.State != UpdateState.Ready || previous.DownloadFrom != UpdateOrigin.GitHub || requested != null)
+                    throw new InvalidDataException(previous.Error ?? "更新包未就绪");
+            }
+            using var restored = Client("0.0.0");
+            if (restored.State != UpdateState.Ready || restored.Latest?.Version != version)
+                throw new InvalidDataException("重新加载缓存失败");
+            restored.InstallAndRestart();
+            string expected = Path.Combine(root, UpdateService.CacheFolder, $"Pane-Setup-{version}.exe");
+            if (requested != expected) throw new InvalidDataException("重启更新未选用已验证的安装包");
+            await using var stream = File.OpenRead(expected);
+            string digest = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellation));
+            if (!string.Equals(digest, expectedHash, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("GitHub 摘要不一致");
+            Console.WriteLine($"PASS {UpdateService.Repository} {version} Current=UpToDate Previous=Ready Restore=Ready Restart=recorded Install=0 SHA256={digest}");
+        }
+        finally { TestTemp.Delete(root, "Pane-channel-"); }
+    }
+
     public static async Task Run(string version, string artifacts, bool fake)
     {
         string root = Path.Combine(Path.GetTempPath(), "Pane-release-verify-" + Guid.NewGuid().ToString("N"));

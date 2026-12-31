@@ -1,12 +1,20 @@
+# Pane Sakura
+
+基于 [LBEILC/Pane](https://github.com/LBEILC/Pane) 2.3.0 的独立衍生版，保留上游作者、提交历史和许可证。自 2026 年 12 月起，这里维护选区智能动作和独立的 GitHub 更新渠道。
+
+在 **设置 → 超级面板** 打开智能动作，选中 `{"name":"Sakura"}` 再长按面板触发键。第一排仍是常用动作，第二排会出现美化、压缩、转义和去转义。也可以[用正则表达式添加规则](docs/dev/smart-actions.md)。
+
+**已有 Pane 用户**请先备份 `%APPDATA%\Pane`。安装版沿用原有安装位置、设置和启动入口，升级后从本仓库获取更新。想单独试用时，先退出正在运行的 Pane，再将便携包完整解压到独立目录。
+
 <p align="center">
-<a href="https://github.com/LBEILC/Pane/releases/latest"><picture>
+<a href="https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.jpg">
   <img src="docs/images/hero-light.jpg" alt="Pane：Windows 11 上的磨砂玻璃效率工具。启动器、应用库、剪贴板、截图、鼠标手势、超级面板、AI、翻译、备忘录、分词、文件对话框跳转、批量重命名、定时关机，以及电脑、网页版和 iPhone 之间的 Pane 云同步" width="100%">
 </picture></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/LBEILC/Pane/releases/latest"><img src="https://img.shields.io/github/v/release/LBEILC/Pane?style=flat-square&color=5874c9&label=%E6%9C%80%E6%96%B0%E7%89%88" alt="最新版"></a>
+  <a href="https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest"><img src="https://img.shields.io/github/v/release/SakuraChiyo0v0/pane-sakura?style=flat-square&color=5874c9&label=%E6%9C%80%E6%96%B0%E7%89%88" alt="最新版"></a>
   <img src="https://img.shields.io/badge/Windows%20x64-11%20%E6%8E%A8%E8%8D%90%20%C2%B7%2010%20%E5%AE%9E%E9%AA%8C%E6%80%A7-5874c9?style=flat-square" alt="Windows x64：推荐 Windows 11，实验性兼容 Windows 10">
   <img src="https://img.shields.io/badge/%E7%95%8C%E9%9D%A2-%E7%AE%80%E4%BD%93%20%C2%B7%20%E7%B9%81%E9%AB%94-5874c9?style=flat-square" alt="界面：简体 · 繁體">
   <a href="LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-GPL--3.0-5874c9?style=flat-square" alt="许可证 GPL-3.0"></a>
@@ -14,20 +22,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LBEILC/Pane/releases/latest"><b>下载最新版</b></a> ·
+  <a href="https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest"><b>下载最新版</b></a> ·
   <a href="#能力">能力</a> ·
   <a href="#多端同步">Pane 云</a> ·
   <a href="#安装">安装</a> ·
   <a href="#隐私">隐私</a> ·
   <a href="#交流与参与">交流群</a> ·
-  <a href="https://pane.lubeiluchen.com">官网</a> ·
+  <a href="https://pane.lubeiluchen.com">上游官网</a> ·
   <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
   一个常驻的小程序，把「快速启动 / 搜索」「应用库」「剪贴板历史」「截图」「鼠标手势」这几类工具合在一起<br>
   界面是半透明的磨砂玻璃：大圆角、细高光边、柔和阴影，跟随系统深浅色；只做用得到的功能，常驻占用尽量低<br>
-  <sub>GitHub 下载较慢时，已有 Mirror酱 CDK 可以 <a href="https://mirrorchyan.com/zh/get-start?source=Pane">前往 Mirror酱 高速下载</a></sub>
+  <sub>在「设置 → 超级面板」开启<a href="docs/dev/smart-actions.md">智能动作</a>，让第二排跟随选中文字变化。</sub>
 </p>
 
 <br>
@@ -268,9 +276,9 @@
 | | |
 |---|---|
 | **系统** | **推荐 Windows 11**（x64），完整的磨砂玻璃效果和截图体验。**实验性兼容 Windows 10 2004（19041）及以上**（x64）：自动改用深浅色实底窗口和 GDI 截图；尚未在 Windows 10 真机上逐项验证，优先保障 Windows 11 的体验，遇到问题欢迎[反馈](#交流与参与) |
-| **下载** | 在 [Releases](https://github.com/LBEILC/Pane/releases/latest) 下载 **安装包** `Pane-Setup-<版本>.exe`（推荐），或 **便携版** `Pane-Portable-<版本>.zip`；不要下载 Source code |
+| **下载** | 在 [Releases](https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest) 下载 **安装包** `Pane-Setup-<版本>.exe`（推荐），或 **便携版** `Pane-Portable-<版本>.zip`；不要下载 Source code |
 | **安装** | 安装包默认装到 `%LOCALAPPDATA%\Programs\Pane`，只装给当前用户，不需要管理员权限；设置、剪贴板历史、手势配置在 `%APPDATA%\Pane`。便携版解压到一个单独的文件夹即可使用，数据都存在程序旁边的 `data` 文件夹中，可以放进 U 盘 |
-| **更新** | 有新版本时在后台下载，**设置 → 关于** 中显示这一版的更新内容，点击后重启更新；也可以设为下次启动时自动安装，或关闭自动更新。更新源可选 GitHub、Mirror酱 或 Pane 云。便携版不自动更新，有新版本时提示前往下载 |
+| **更新** | 在 **设置 → 关于** 检查本仓库的稳定版。安装版支持后台下载、重启更新、下次启动时安装，也可关闭自动更新。便携版提示前往发布页下载 |
 | **卸载** | 安装版在系统的「已安装的应用」中卸载；便携版直接删除文件夹 |
 
 > [!WARNING]
@@ -299,7 +307,7 @@
 - 剪贴板历史和截图只存在本机；带「不进历史」标记的内容、你排除的程序都不记录
 - 启用 [Agent 接口](#agent-接口) 后（默认停用），本机的 AI 工具可以读取剪贴板历史和备忘录；密钥库和调用记录只存在本机
 - 联网的情况：
-  - 检查更新：访问 GitHub，或你选择的 Mirror酱、Pane 云
+  - 检查更新时只访问 Pane Sakura 的 GitHub 发布页及其附件
   - 使用 AI、翻译和识别图片时，访问你选择的服务
   - 用搜索关键字搜索网页时（如「bd 天气」），向该站点获取搜索建议（可在设置中关闭）；平时输入不联网
   - 登录 Pane 账号、开启云同步后（可选）：见上方 [Pane 云](#多端同步)
@@ -314,7 +322,7 @@
 </picture></p>
 
 - **QQ 群「Pane官方交流群」：[1131911368](https://qm.qq.com/q/x1BlWfEO2e)**（点击链接直接加群）。使用中遇到问题、有想法，或者对 Pane 感兴趣，都欢迎加群交流
-- 需要跟进的问题和功能建议，也可以提交到 [Issues](https://github.com/LBEILC/Pane/issues)，方便记录和回复；安全问题请按 [SECURITY.md](SECURITY.md) 报告
+- 需要跟进的问题和功能建议，也可以提交到 [Issues](https://github.com/SakuraChiyo0v0/pane-sakura/issues)，方便记录和回复；安全问题请按 [SECURITY.md](SECURITY.md) 报告
 
 ### 从源码构建
 

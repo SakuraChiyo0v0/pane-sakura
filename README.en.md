@@ -1,12 +1,20 @@
+# Pane Sakura
+
+Pane Sakura is an independently maintained derivative of [LBEILC/Pane](https://github.com/LBEILC/Pane) 2.3.0. It preserves the upstream history, credits and license. Changes since December 2026 include Smart Actions and a dedicated GitHub release channel.
+
+Enable **智能动作** in **设置 → 超级面板**. Select `{"name":"Sakura"}` and hold the panel trigger. Your usual actions stay in the first row. A second row offers JSON formatting, minification, escaping and unescaping. [Custom rule examples](docs/dev/smart-actions.md) include regular expressions.
+
+**Existing Pane users** should back up `%APPDATA%\Pane` first. The installer uses the existing installation and profile. Updates come from this repository. To try the portable build, exit Pane and extract the whole ZIP to a separate directory.
+
 <p align="center">
-<a href="https://github.com/LBEILC/Pane/releases/latest"><picture>
+<a href="https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.jpg">
   <img src="docs/images/hero-light.jpg" alt="Pane: a frosted-glass productivity tool for Windows 11 — launcher, app library, clipboard, screenshot, mouse gestures, super panel, AI, translation, memos, word splitter, file dialog jump, batch rename, power timer, and Pane Cloud sync across PCs, the web and iPhone" width="100%">
 </picture></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/LBEILC/Pane/releases/latest"><img src="https://img.shields.io/github/v/release/LBEILC/Pane?style=flat-square&color=5874c9&label=release" alt="Latest release"></a>
+  <a href="https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest"><img src="https://img.shields.io/github/v/release/SakuraChiyo0v0/pane-sakura?style=flat-square&color=5874c9&label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Windows%20x64-11%20recommended%20%C2%B7%2010%20experimental-5874c9?style=flat-square" alt="Windows x64: Windows 11 recommended, Windows 10 experimental">
   <img src="https://img.shields.io/badge/UI-%E7%AE%80%E4%BD%93%20%C2%B7%20%E7%B9%81%E9%AB%94-5874c9?style=flat-square" alt="UI: Simplified and Traditional Chinese">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-5874c9?style=flat-square" alt="License GPL-3.0"></a>
@@ -14,13 +22,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LBEILC/Pane/releases/latest"><b>Download</b></a> ·
+  <a href="https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest"><b>Download</b></a> ·
   <a href="#capabilities">Capabilities</a> ·
   <a href="#pane-cloud">Pane Cloud</a> ·
   <a href="#install">Install</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="#community">Community</a> ·
-  <a href="https://pane.lubeiluchen.com">Website</a> ·
+  <a href="https://pane.lubeiluchen.com">Upstream website</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
@@ -271,9 +279,9 @@ To turn it on: sign in at **Settings → Account**, then enable **Settings → D
 | | |
 |---|---|
 | **System** | **Windows 11 x64 recommended** for the full frosted-glass look and screenshot experience. **Windows 10 2004 (build 19041) or later x64 is supported experimentally**: Pane switches to solid light / dark window backgrounds and GDI screenshots. It has not been verified item by item on real Windows 10 machines and Windows 11 comes first — [feedback](#community) is welcome |
-| **Download** | From [Releases](https://github.com/LBEILC/Pane/releases/latest), get the **installer** `Pane-Setup-<version>.exe` (recommended) or the **portable build** `Pane-Portable-<version>.zip`; not “Source code” |
+| **Download** | From [Releases](https://github.com/SakuraChiyo0v0/pane-sakura/releases/latest), get the **installer** `Pane-Setup-<version>.exe` (recommended) or the **portable build** `Pane-Portable-<version>.zip`; not “Source code” |
 | **Install** | The installer installs per user to `%LOCALAPPDATA%\Programs\Pane` without admin rights; settings, clipboard history and gesture configs live in `%APPDATA%\Pane`. Unzip the portable build into a folder of its own; all data stays in a `data` folder next to the program, so it can live on a USB drive |
-| **Update** | New versions download in the background and **Settings → About** shows what's new; click to restart and update, or install on next launch, or turn automatic updates off. Update source: GitHub, Mirror酱 or Pane Cloud. The portable build does not update itself and points you to the download instead |
+| **Update** | Check **Settings → About** for stable releases from this repository. Installed copies support background downloads, restart to update, installation on next launch, and disabling automatic checks. Portable copies link to the release page. |
 | **Uninstall** | Installer: uninstall from “Installed apps” in Windows Settings. Portable: delete the folder |
 
 > [!WARNING]
@@ -302,7 +310,7 @@ To turn it on: sign in at **Settings → Account**, then enable **Settings → D
 - Clipboard history and screenshots stay on your PC; content marked “exclude from history” and programs you exclude are never recorded
 - With [Agent access](#agent-access) on (off by default), AI tools on your PC can read your clipboard history and memos; the key vault and call log stay on this PC
 - Pane goes online only to:
-  - check for updates: GitHub, or Mirror酱 / Pane Cloud if you choose them
+  - check for updates through this GitHub repository and its release assets
   - use AI, translation and image recognition: the services you chose
   - fetch search suggestions for web-search keywords (such as “bd 天气”) from that site (can be turned off); ordinary typing stays offline
   - sync, if you sign in to Pane Cloud and turn it on: see [Pane Cloud](#pane-cloud)
@@ -317,7 +325,7 @@ Files, app lists and clipboard contents in the screenshots are demo data.
 </picture></p>
 
 - **QQ group “Pane官方交流群”: [1131911368](https://qm.qq.com/q/x1BlWfEO2e)** (the link joins directly) — questions, ideas or just curiosity are all welcome
-- Bugs and feature requests that need follow-up can also go to [Issues](https://github.com/LBEILC/Pane/issues); report security issues as described in [SECURITY.md](SECURITY.md)
+- Bugs and feature requests that need follow-up can also go to [Issues](https://github.com/SakuraChiyo0v0/pane-sakura/issues); report security issues as described in [SECURITY.md](SECURITY.md)
 
 ### Build from source
 

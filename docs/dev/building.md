@@ -16,7 +16,7 @@
 | 可选：[Everything](https://www.voidtools.com/) 1.4+ | 文件搜索功能依赖它，没有也能编译和运行 |
 
 ```powershell
-git clone https://github.com/LBEILC/Pane.git D:\Pane
+git clone https://github.com/SakuraChiyo0v0/pane-sakura.git D:\Pane
 cd D:\Pane
 ```
 
@@ -85,7 +85,7 @@ dotnet run --project tests/Pane.Words.Tests -c Release          # 分词
 一般贡献不需要打包。需要时：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/package.ps1 -PolicyPath D:\Pane-policy.md -SkipPatchHistory
+powershell -ExecutionPolicy Bypass -File scripts/package.ps1 -PolicyPath .\scripts\sakura-package-policy.md -SkipPatchHistory
 ```
 
 - 产物（安装包 `Pane-Setup-<版本>.exe`、便携版 `Pane-Portable-<版本>.zip`）在 `dist/`。
@@ -99,3 +99,25 @@ powershell -ExecutionPolicy Bypass -File scripts/package.ps1 -PolicyPath D:\Pane
 - **`无法读取提交哈希`**：源码不是用 `git clone` 获取的，或者在仓库外运行了脚本。
 - **改了 `Strings.resx` 但代码里找不到新键**：重新构建一次，`Strings.g.cs` 在构建时生成。
 - **热键没反应**：可能被其他程序占用（例如也用 `Alt+空格` 的工具），在设置里换一个，或先退出占用它的程序。
+
+## Pane Sakura 发布与升级
+
+1. 将上次发布的 `next.json` 归档为版本号命名的文件，补上版本和发布日期。把这次的用户可见变化写入新的 `next.json`。运行 `./scripts/print-release-version.ps1 -NotesDirectory ./src/Pane.App/ReleaseNotes` 查看版本号。
+2. 在主分支手动运行 **Pane Sakura Release**，输入不带 `v` 的三段版本号。构建任务仅有读权限，检查智能动作、更新、云账号兼容性、安装登记和便携模式。发布任务只接收校验过的附件和更新说明，核对草稿里的每项摘要后公开发布。普通推送不发版。
+3. 安装包和便携包的文件均与 `Pane-Manifest-<版本>.json` 核对。后续版本从 Sakura 仓库最近五个可用稳定版生成增量补丁。缺补丁、基线不一致或重建失败时，客户端会下载完整安装包。
+4. 应用更新使用 `SakuraChiyo0v0/pane-sakura` 的稳定版，缓存位于数据目录的 `updates/sakura`。账号、云同步和可选 OCR 资源仍使用各自的上游服务。Windows 程序未进行 Authenticode 签名。
+
+本地完成打包后，在仓库根目录验证。
+
+```powershell
+$version = ./scripts/print-release-version.ps1 -NotesDirectory ./src/Pane.App/ReleaseNotes
+./scripts/verify-release.ps1 -Version $version -FakeServer
+./scripts/verify-sakura.ps1 -Version $version
+```
+
+发布后，用 GitHub 附件元数据中安装包的 SHA-256 核验正式更新渠道。该命令在临时目录模拟当前版本和旧版本，只记录安装请求。
+
+```powershell
+$digest = gh api repos/SakuraChiyo0v0/pane-sakura/releases/latest --jq '.assets[] | select(.name | startswith("Pane-Setup-")) | .digest'
+dotnet run --project tests/Pane.App.Tests -c Release -- --verify-sakura-channel $version ($digest -replace '^sha256:', '')
+```
