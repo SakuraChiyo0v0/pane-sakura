@@ -43,7 +43,7 @@ internal static partial class Program
         var (b,second)=Client("beta");
         var before=b.Current;
         var script=SmartScript.Candidates(a.Current,a.DirectoryPath).Single();
-        Check(script.FilePath==first && script.Id=="one" && !script.Approved(a.Current),"共用的脚本只显示一次且默认未授权");
+        Check(script.FilePath==first && script.Id=="one","共用的脚本只显示一次");
         Check(new SyncOptions(SmartActions:true).SyncSmart==false, "不扩展云端协议");
         Check(!SmartScript.Candidates(a.Current with { SuperPanel=a.Current.SuperPanel with {
             CustomActions=[new("one","unsafe","code","open") { Arguments=@"\\server\dir\unapproved.py" }] }},a.DirectoryPath).Any(),"排除网络路径");
@@ -76,26 +76,20 @@ internal static partial class Program
             Check(service.ErrorCode==null && service.LastSuccessAt!=null &&
                 service.State is SyncState.Idle or SyncState.Syncing,"智能动作同步 "+service.State+" "+service.ErrorCode);
         }
-        async Task Authorize(SyncService service, string? path)
-        {
-            await service.ApplyAsync(service.Options with { SmartScripts=path==null ? null : new() { ["one"]=path } },ct);
-            await Flush(service);
-        }
         Success(await sa.CreateLibraryAsync(target,login,pass,true,ct),"仅智能动作建库");
         var id=sa.Options.LibraryId!;
         string journal = new SyncJournalFiles(a.DirectoryPath).PathFor(SyncBackendKind.WebDav,id);
         SyncJournal Snapshot()=>SyncJournal.Read(journal);
-        Check(Snapshot().Records.Count==5 && Snapshot().Records.Values.All(r=>r.Category=="smart"),"首次建库不传普通设置、其他类别及未授权文件");
+        Check(Snapshot().Records.Count==6 && Snapshot().Records.Values.All(r=>r.Category=="smart"),"首次建库自动携带引用脚本，不传其他类别");
         Check(!SyncData.Leaves(a.Current).ContainsKey("SuperPanel.CustomActions"),"智能动作独立时整池不进旧同步字段");
         Check(SyncData.Apply(a.Current, new() { ["SuperPanel.CustomActions"]=new JsonArray() }).SuperPanel.CustomActions.Length==3,
             "旧普通设置记录不能覆盖本机动作");
         Success(await sb.JoinLibraryAsync(target,login,id,SyncJoinChoice.Merge,pass,true,ct),"接入");
-        await Authorize(sa,first);
-        await Authorize(sb,second);
+        await Flush(sb);
         await Flush(sa);
         string payload=string.Join('\n',Snapshot().Records.Values.Select(r=>r.Body!.ToJsonString()));
-        Check(Snapshot().Records.Count==6 && !payload.Contains("alpha") && !payload.Contains("runner.exe") &&
-            !payload.Contains("unrelated") && !payload.Contains("{text}") && !payload.Contains("private"),"不传命令、路径、未引用的脚本或按程序限定的规则");
+        Check(Snapshot().Records.Count==6 && !payload.Contains("alpha") && payload.Contains("runner.exe") &&
+            !payload.Contains("unrelated") && payload.Contains("{text}") && !payload.Contains("private"),"传解释器名和参数，不传本机脚本路径、无关文件和程序限定规则");
         Check(sa.SmartConflicts.Count+sb.SmartConflicts.Count==0,"不同的本地路径不会导致冲突");
         if (automatic)
         {
@@ -127,7 +121,7 @@ internal static partial class Program
         Check(panel.HoldMilliseconds==650 && b.Current.AppLibrary.IconSize==before.AppLibrary.IconSize &&
             panel.SmartRules!.Single(r=>r.Id=="private").Name=="beta-excluded","保留设备偏好和程序限定规则");
         Check(File.ReadAllText(second)=="-- 中文 v2" && Directory.GetFiles(Path.Combine(b.DirectoryPath,"sync","smart-backups"),"*.bak",SearchOption.AllDirectories)
-            .Any(p=>File.ReadAllText(p)=="-- sample v1"), "真实文件按本机授权路径更新并保留原版");
+            .Any(p=>File.ReadAllText(p)=="-- sample v1"), "真实文件按本机路径更新并保留原版");
 
         void Rename(SettingsStore store,string key,string name) =>
             store.Update(s=>s with { SuperPanel=s.SuperPanel with { SmartRules=s.SuperPanel.SmartRules!.Select(
@@ -201,14 +195,12 @@ internal static partial class Program
         File.WriteAllText(second,"-- never send this");
         await sb.SyncNowAsync(ct);
         Check(sb.ErrorCode=="dav_locked","脚本上传失败");
-        await Authorize(sb,null);
-        Rename(b,"def","撤权后继续");
+        await sb.ApplyAsync(sb.Options with { SmartActions=false },ct);
         await Flush(sb); await Flush(sa);
-        Check(File.ReadAllText(first)=="-- unavailable" && a.Current.SuperPanel.SmartRules!.Single(r=>r.Id=="def").Name=="撤权后继续",
-            "撤回授权不重试上次失败的脚本，其他改动继续同步");
-        File.WriteAllText(first,"-- no longer authorized");
-        await Flush(sa);await Flush(sb);
-        Check(File.ReadAllText(second)=="-- never send this","收回授权后不改本机脚本");
+        Check(File.ReadAllText(first)=="-- unavailable","关闭总开关不重试上次失败的脚本");
+        File.WriteAllText(second,"-- unavailable");
+        await sb.ApplyAsync(sb.Options with { SmartActions=true },ct);
+        await Flush(sb); await Flush(sa);
 
         fixture.FailCommit=423;
         Rename(a,"def","失败后重试");
@@ -227,7 +219,7 @@ internal static partial class Program
         Check(loaded.Current.SuperPanel.SmartRules!.Single(r=>r.Id=="def").Name=="暂停时修改" &&
             loaded.Current.SyncOptions.SyncSmart && !loaded.Current.SyncOptions.Settings &&
             !loaded.Current.SyncOptions.Usage && !loaded.Current.SyncOptions.Notes,"重新加载只开启了智能动作");
-        Console.WriteLine("PASS smart sync: TLS WebDAV, two clients, conflicts, approvals, offline retry, restart");
+        Console.WriteLine("PASS smart sync: TLS WebDAV, two clients, conflicts, automatic scripts, offline retry, restart");
         await SmartFolderTests(root,pass,ct);
     }
 
@@ -259,24 +251,23 @@ internal static partial class Program
         await using var sa = new SyncService(a);
         await using var sb = new SyncService(b);
         Success(await sa.CreateLibraryAsync(target,null,pass,true,ct),"文件夹建库");
-        await sa.ApplyAsync(sa.Options with { SmartScripts=new() { ["tool"]=source } },ct);
         await sa.SyncNowAsync(ct);
         Success(await sb.JoinLibraryAsync(target,null,sa.Options.LibraryId!,SyncJoinChoice.Merge,pass,true,ct),"文件夹接入");
         await sb.SyncNowAsync(ct);
-        var unbound = b.Current.SuperPanel.CustomActions.Single();
-        Check(!unbound.IsValid && unbound.Id=="tool" && unbound.Target==null && unbound.Arguments==null &&
-            !File.Exists(dest), "接入仅建待配置项，未带入启动指令");
+        var received = b.Current.SuperPanel.CustomActions.Single();
+        dest=SmartScript.ManagedPath(b.DirectoryPath,"tool",".js");
+        Check(received.IsValid && received.Target==dest && File.ReadAllText(dest)=="// example",
+            "新设备无需授权即可绑定脚本，写入本机托管目录");
         var kept=b.Current.SuperPanel.SmartRules![0];
         Check(kept.Actions.SequenceEqual(local.Actions) && (kept with { Actions=local.Actions })==local,
             "程序专属规则内容及位置不变");
-        File.WriteAllText(dest,"");
-        b.Update(s => s with { SuperPanel=s.SuperPanel with {
-            CustomActions=[unbound with { Target=@"C:\local-runner.exe", Arguments=$"\"{dest}\"" }]
-        }});
-        await sb.ApplyAsync(sb.Options with { SmartScripts=new() { ["tool"]=dest } },ct);
-        await sb.SyncNowAsync(ct);
-        Check(File.ReadAllText(dest)=="// example" && File.ReadAllText(source)=="// example",
-            "本机绑定并允许后，空白文件可以接收脚本，路径和运行方式可以不同");
+        File.WriteAllText(dest,"// reverse");
+        await sb.SyncNowAsync(ct); await sa.SyncNowAsync(ct);
+        Check(File.ReadAllText(source)=="// reverse","自动创建的脚本可反向同步");
+        var runner=action with { Target=Environment.ProcessPath,Arguments=$"-I \"{source}\" json {{text}}" };
+        a.Update(s=>s with { SuperPanel=s.SuperPanel with { CustomActions=[runner] } });
+        await sa.SyncNowAsync(ct); await sb.SyncNowAsync(ct);
+        Check(b.Current.SuperPanel.CustomActions.Single().Arguments==$"-I \"{dest}\" json {{text}}","启动参数重映射到接收端");
 
         a.Update(s => s with { SuperPanel=s.SuperPanel with { SmartRules=[other,rule] } });
         await sa.SyncNowAsync(ct); await sb.SyncNowAsync(ct);
@@ -285,9 +276,27 @@ internal static partial class Program
         a.Update(s => s with { SuperPanel=s.SuperPanel with { SmartRules=[other] } });
         await sa.SyncNowAsync(ct); await sb.SyncNowAsync(ct);
         Check(b.Current.SuperPanel.SmartRules!.Select(r=>r.Id).SequenceEqual(["private","two"]) &&
-            b.Current.SuperPanel.CustomActions.Length==1 && File.ReadAllText(dest)=="// example",
+            b.Current.SuperPanel.CustomActions.Length==1 && File.ReadAllText(dest)=="// reverse",
             "删除已共享规则只移除规则，不删除本机动作和脚本");
         Check(sa.ErrorCode==null && sb.ErrorCode==null && sa.SmartConflicts.Count+sb.SmartConflicts.Count==0,"文件夹同步状态");
-        Console.WriteLine("PASS folder: unbound action, local binding, empty target, order and removal");
+        // 两端已连接后新增一份脚本，两个动作共享它，接收端没有占位文件。
+        string fresh=Path.Combine(root,"new tool.py");
+        File.WriteAllText(fresh,"# sample");
+        var pair=rule with { Id="pair", Actions=["custom:fresh1","custom:fresh2"] };
+        SuperCustomAction Make(string key) => new(key,key,"code","open")
+            { Target=@"C:\Tools\pythonw.exe",Arguments=$"-I \"{fresh}\" {key} {{text}}" };
+        a.Update(s=>s with { SuperPanel=s.SuperPanel with {
+            SmartRules=[other,pair],CustomActions=[runner,Make("fresh1"),Make("fresh2")] } });
+        await sa.SyncNowAsync(ct); await sb.SyncNowAsync(ct);
+        var sharedScript=SmartScript.Candidates(b.Current,b.DirectoryPath).Single();
+        Check(sharedScript.FilePath!=fresh && File.ReadAllText(sharedScript.FilePath)=="# sample" &&
+            b.Current.SuperPanel.CustomActions.Count(x=>x.Id.StartsWith("fresh") &&
+                x.Arguments==$"-I \"{sharedScript.FilePath}\" {x.Id} {{text}}" && Path.GetFileName(x.Target)=="pythonw.exe")==2,
+            "新增两个动作自动绑定同一个本地脚本并保留各自参数");
+        File.WriteAllText(sharedScript.FilePath,"# edited");
+        await sb.SyncNowAsync(ct); await sa.SyncNowAsync(ct);
+        Check(File.ReadAllText(fresh)=="# edited" && sa.SmartConflicts.Count+sb.SmartConflicts.Count==0,
+            "新增共享脚本反向同步无冲突");
+        Console.WriteLine("PASS folder: managed script, reverse sync, arguments, order and removal");
     }
 }

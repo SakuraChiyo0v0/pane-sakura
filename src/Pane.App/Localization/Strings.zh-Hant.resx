@@ -3398,11 +3398,10 @@
   <data name="Smart_Setup" xml:space="preserve"><value>設定同步</value></data>
   <data name="Smart_SetupHint" xml:space="preserve"><value>使用現有的 WebDAV 或雲端硬碟資料夾，只同步智慧動作。</value></data>
   <data name="Smart_Only" xml:space="preserve"><value>只同步智慧動作</value></data>
-  <data name="Smart_OnlyHint" xml:space="preserve"><value>僅同步通用規則和動作名稱、圖示。指令碼需在每臺電腦上單獨允許。</value></data>
-  <data name="Smart_SyncHint" xml:space="preserve"><value>同步通用規則和動作名稱、圖示。程式位置和啟動參數留在本機。</value></data>
+  <data name="Smart_OnlyHint" xml:space="preserve"><value>自動同步通用規則、關聯動作、啟動參數和引用的指令碼。</value></data>
+  <data name="Smart_SyncHint" xml:space="preserve"><value>自動同步通用規則、關聯動作、啟動參數和引用的指令碼。</value></data>
   <data name="Smart_LocalDav" xml:space="preserve"><value>本機免密連線</value></data>
   <data name="Smart_LocalDavHint" xml:space="preserve"><value>僅用於本機 WebDAV，位址以 http://127.0.0.1 或 http://[::1] 開頭。</value></data>
-  <data name="Smart_ShareFile" xml:space="preserve"><value>允許同步指令碼 {0}</value></data>
   <data name="Smart_Trust" xml:space="preserve"><value>只在可信的同步庫中開啟。其他有寫入權限的裝置可以更新這些指令碼。同步時不會執行指令碼。</value></data>
   <data name="Smart_Order" xml:space="preserve"><value>規則順序</value></data>
   <data name="Smart_Keep" xml:space="preserve"><value>保留本機</value></data>
@@ -3411,8 +3410,8 @@
   <data name="Smart_Paused" xml:space="preserve"><value>同步已暫停</value></data>
   <data name="Smart_Unbound" xml:space="preserve"><value>請在本機設定要執行的動作。</value></data>
   <data name="Smart_Unavailable" xml:space="preserve"><value>此指令碼暫時無法同步。請檢查檔案、權限和大小，恢復後會自動重試。</value></data>
-  <data name="Smart_Changed" xml:space="preserve"><value>內容或授權已變更，請重新檢查後再選擇。</value></data>
-  <data name="Smart_DataHint" xml:space="preserve"><value>同步通用規則和動作名稱、圖示。指令碼請在「超級面板 → 智慧動作」中逐一允許。</value></data>
+  <data name="Smart_Changed" xml:space="preserve"><value>內容或路徑已變更，請重新檢查後再選擇。</value></data>
+  <data name="Smart_DataHint" xml:space="preserve"><value>自動同步通用規則、關聯動作、啟動參數和引用的指令碼。</value></data>
   <data name="Smart_LocalAddress" xml:space="preserve"><value>填寫本機 WebDAV 服務提供的完整位址，包括連接埠和資料夾。</value></data>
   <data name="Smart_Title" xml:space="preserve"><value>智慧動作</value></data>
   <data name="Smart_Description" xml:space="preserve"><value>根據選取的文字，在第二排顯示符合的動作。</value></data>

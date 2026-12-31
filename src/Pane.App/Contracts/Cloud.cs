@@ -307,7 +307,7 @@ public sealed record SyncOptions(
     bool FileRelay = true,
     bool LanAutoWrite = false,
     bool SmartActions = false,
-    Dictionary<string, string>? SmartScripts = null, // 仅本机批准的动作 Id → 脚本完整路径。永不进入同步负载。
+    Dictionary<string, string>? SmartScripts = null, // 仅兼容旧版脚本标识，不控制同步，不上传。
     bool DavLoopback = false)
 {
     [System.Text.Json.Serialization.JsonIgnore] public bool SyncSmart => SmartActions && Backend is SyncBackendKind.WebDav or SyncBackendKind.Folder;

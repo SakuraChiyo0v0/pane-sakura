@@ -3398,11 +3398,10 @@
   <data name="Smart_Setup" xml:space="preserve"><value>设置同步</value></data>
   <data name="Smart_SetupHint" xml:space="preserve"><value>使用已有的 WebDAV 或网盘文件夹，只同步智能动作。</value></data>
   <data name="Smart_Only" xml:space="preserve"><value>只同步智能动作</value></data>
-  <data name="Smart_OnlyHint" xml:space="preserve"><value>仅同步通用规则和动作名称、图标。脚本需在每台电脑上单独允许。</value></data>
-  <data name="Smart_SyncHint" xml:space="preserve"><value>同步通用规则和动作名称、图标。程序位置和启动参数留在本机。</value></data>
+  <data name="Smart_OnlyHint" xml:space="preserve"><value>自动同步通用规则、关联动作、启动参数和引用的脚本。</value></data>
+  <data name="Smart_SyncHint" xml:space="preserve"><value>自动同步通用规则、关联动作、启动参数和引用的脚本。</value></data>
   <data name="Smart_LocalDav" xml:space="preserve"><value>本机免密连接</value></data>
   <data name="Smart_LocalDavHint" xml:space="preserve"><value>仅用于本机 WebDAV，地址以 http://127.0.0.1 或 http://[::1] 开头。</value></data>
-  <data name="Smart_ShareFile" xml:space="preserve"><value>允许同步脚本 {0}</value></data>
   <data name="Smart_Trust" xml:space="preserve"><value>只在可信的同步库中开启。其他有写入权限的设备可以更新这些脚本。同步时不会执行脚本。</value></data>
   <data name="Smart_Order" xml:space="preserve"><value>规则顺序</value></data>
   <data name="Smart_Keep" xml:space="preserve"><value>保留本机</value></data>
@@ -3411,8 +3410,8 @@
   <data name="Smart_Paused" xml:space="preserve"><value>同步已暂停</value></data>
   <data name="Smart_Unbound" xml:space="preserve"><value>请在本机设置要执行的动作。</value></data>
   <data name="Smart_Unavailable" xml:space="preserve"><value>此脚本暂时无法同步。请检查文件、权限和大小，恢复后会自动重试。</value></data>
-  <data name="Smart_Changed" xml:space="preserve"><value>内容或授权已变化，请重新检查后再选择。</value></data>
-  <data name="Smart_DataHint" xml:space="preserve"><value>同步通用规则和动作名称、图标。脚本请在「超级面板 → 智能动作」中逐个允许。</value></data>
+  <data name="Smart_Changed" xml:space="preserve"><value>内容或路径已变化，请重新检查后再选择。</value></data>
+  <data name="Smart_DataHint" xml:space="preserve"><value>自动同步通用规则、关联动作、启动参数和引用的脚本。</value></data>
   <data name="Smart_LocalAddress" xml:space="preserve"><value>填写本机 WebDAV 服务提供的完整地址，包括端口和文件夹。</value></data>
   <data name="Smart_Title" xml:space="preserve"><value>智能动作</value></data>
   <data name="Smart_Description" xml:space="preserve"><value>根据选中的文字，在第二排显示匹配的动作。</value></data>

@@ -157,7 +157,7 @@ namespace Pane
                 {
                     var sync = SyncSample.Shared;
                     var path = Path.Combine(Path.GetPathRoot(Store.DirectoryPath)!, "Examples", "Scripts", "format-text.py");
-                    var options = sync.Options with { SmartActions=true, SmartScripts=new() { ["example"]=path } };
+                    var options = sync.Options with { SmartActions=true };
                     await sync.ApplyAsync(options, CancellationToken.None);
                     var action = new SuperCustomAction("example","Format","code","open") { Arguments=$"-I \"{path}\" {{text}}", Target="pythonw.exe" };
                     var rules = SuperSmartActions.Rules(enabled);
@@ -279,14 +279,11 @@ namespace Pane.Views
                 toggle.Click();
                 await Task.Delay(550);
             }
-            await Flip("smart-script-example",true);
-            if (sync.Options.SmartScripts!=null) throw new Exception("script revoke");
-            await Flip("smart-script-example",false);
-            if (sync.Options.SmartScripts?.GetValueOrDefault("example")!=path) throw new Exception("script authorize");
+            if (FindSmart<Controls.PaneSwitch>(Body,"smart-script-example")!=null) throw new Exception("unexpected script authorization");
             await Flip("smart-sync",true);
             if (sync.Options.SyncSmart || FindSmart<Controls.PaneSwitch>(Body,"smart-script-example")!=null) throw new Exception("sync off");
             await Flip("smart-sync",false);
-            if (!sync.Options.SyncSmart || FindSmart<Controls.PaneSwitch>(Body,"smart-script-example")?.IsOn!=true) throw new Exception("sync resume");
+            if (!sync.Options.SyncSmart || FindSmart<Controls.PaneSwitch>(Body,"smart-script-example")!=null) throw new Exception("sync resume");
         }
 
         internal async Task SmartSaveCheck(SuperSmartRule link)

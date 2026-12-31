@@ -50,17 +50,101 @@ internal static class SmartItems
         new JsonObject { ["name"]=action.Name, ["glyph"]=action.Glyph });
     internal static JsonObject FileItem(string id, byte[] bytes) => Item("script/" + id, JsonValue.Create(Convert.ToBase64String(bytes))!);
 
-    internal static IEnumerable<JsonObject> Settings(SuperPanelSettings panel)
+    internal static IEnumerable<JsonObject> Settings(SuperPanelSettings panel, Dictionary<string,SmartScript> scripts)
     {
         var rules = (panel.SmartRules ?? []).Where(Portable).ToArray();
         foreach (var rule in rules) yield return Rule(rule);
         foreach (var action in SmartScript.Referenced(panel))
             if (Id(action.Id) && !string.IsNullOrWhiteSpace(action.Name) &&
-                action.Name.Length <= SuperCustomAction.MaxName && action.Glyph is { Length: <= 128 }) yield return Label(action);
+                action.Name.Length <= SuperCustomAction.MaxName && action.Glyph is { Length: <= 128 }) yield return ActionItem(action,scripts);
         if (rules.Length > 0) yield return OrderItem(rules);
     }
 
-    // 远程记录只能提供数据。它不能选程序、传启动参数、提供图标路径或指定脚本写入位置。
+    const string Marker = "<pane-script>";
+    internal static bool Launch(JsonObject item) => (int?)item["v"] == 2 && Key(item).StartsWith("action/",StringComparison.Ordinal);
+
+    static JsonObject ActionItem(SuperCustomAction action, Dictionary<string,SmartScript> scripts)
+    {
+        var item = Label(action);
+        if (action.Kind != SuperCustomAction.Open || !action.IsValid ||
+            action.Target!.Length > SuperCustomAction.MaxTarget || action.Arguments?.Length > SuperCustomAction.MaxTarget) return item;
+        var target = action.Target!;
+        var args = action.Arguments ?? "";
+        var path = SmartScript.PathOf(action);
+        var script = scripts.Values.FirstOrDefault(f => string.Equals(f.FilePath,path,StringComparison.OrdinalIgnoreCase));
+        if (path != null && script == null || target.Contains(Marker) || args.Contains(Marker)) return item;
+        if (script != null)
+        {
+            if (string.Equals(target.Replace('/','\\'),path,StringComparison.OrdinalIgnoreCase)) target=Marker;
+            else
+            {
+                target=Path.GetFileName(target);
+                args=args.Replace(path!,Marker,StringComparison.OrdinalIgnoreCase)
+                    .Replace(path!.Replace('\\','/'),Marker,StringComparison.OrdinalIgnoreCase);
+                if (!args.Contains(Marker)) return item;
+                args=args.Replace("\""+Marker+"\"",Marker).Replace(Marker,"\""+Marker+"\"");
+            }
+        }
+        else
+        {
+            var home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (target.StartsWith(home+"\\",StringComparison.OrdinalIgnoreCase)) target="<home>"+target[home.Length..];
+        }
+        var value=item["val"]!;
+        item["v"]=2;
+        value["target"]=target;
+        value["args"]=args;
+        value["script"]=script?.Id;
+        value["ext"]=script == null ? null : Path.GetExtension(script.FilePath).ToLowerInvariant();
+        value["scenes"]=string.Join(",",SuperCustomAction.NamesOf(action.Scenes));
+        return ValidLaunch(item,value.AsObject()) ? item : Label(action);
+    }
+
+    static bool ValidLaunch(JsonObject item, JsonObject info)
+    {
+        if (!Launch(item) || item.Count!=3 || info.Count!=7 ||
+            (string?)info["target"] is not { Length: >0 and <= SuperCustomAction.MaxTarget } target ||
+            (string?)info["args"] is not { Length: <= SuperCustomAction.MaxTarget } args ||
+            (string?)info["scenes"] is not { Length: <= 14 } scenes ||
+            scenes.Split(',').Any(s=>s is not ("text" or "file" or "home")) ||
+            target.Contains('\0') || args.Contains('\0')) return false;
+        if (info["script"] == null) return info["ext"]==null && !target.Contains(Marker) && !args.Contains(Marker);
+        return Id((string?)info["script"]) && (string?)info["ext"] is {} ext && SmartScript.ValidExtension(ext) &&
+            (target==Marker || target==Path.GetFileName(target) && args.Contains("\""+Marker+"\""));
+    }
+
+    static SuperCustomAction Bind(SuperCustomAction action, JsonObject value, Dictionary<string,SmartScript> scripts, string root)
+    {
+        var target=(string)value["target"]!;
+        var args=(string)value["args"]!;
+        if ((string?)value["script"] is {} id)
+        {
+            var path=scripts.GetValueOrDefault("script/"+id)?.FilePath ?? SmartScript.ManagedPath(root,id,(string)value["ext"]!);
+            if (target==Marker) target=path;
+            else
+            {
+                args=args.Replace(Marker,path);
+                // 先沿用本机同名解释器，再查找本机 PATH，不传另一端的安装目录。
+                var program=target;
+                target=string.Equals(Path.GetFileName(action.Target),program,StringComparison.OrdinalIgnoreCase) ? action.Target! :
+                    (Environment.GetEnvironmentVariable("PATH") ?? "")
+                    .Split(';',StringSplitOptions.RemoveEmptyEntries).Where(Path.IsPathFullyQualified)
+                    .Select(d=>Path.Combine(d,program))
+                    .FirstOrDefault(p=>string.Equals(Path.GetFileName(p),program,StringComparison.OrdinalIgnoreCase) && File.Exists(p)) ?? program;
+            }
+        }
+        else if (target.StartsWith("<home>\\",StringComparison.Ordinal))
+            target=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)+target[6..];
+        var bound=action with { Kind=SuperCustomAction.Open,Target=target,Arguments=args.Length==0 ? null : args,
+            SceneNames=((string)value["scenes"]!).Split(',') };
+        // 远端启动参数不能让一条新动作把本机任意脚本变成同步写入目标。
+        var actual=SmartScript.PathOf(bound);
+        var expected=(string?)value["script"] is {} key
+            ? scripts.GetValueOrDefault("script/"+key)?.FilePath ?? SmartScript.ManagedPath(root,key,(string)value["ext"]!) : null;
+        if (!string.Equals(actual,expected,StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("script binding");
+        return bound;
+    }
+
     internal static void Check(JsonObject item)
     {
         var key = Key(item);
@@ -75,7 +159,7 @@ internal static class SmartItems
         if (key.StartsWith("action/", StringComparison.Ordinal) && item["val"] is JsonObject info &&
             (string?)info["name"] is { Length: > 0 and <= SuperCustomAction.MaxName } name && !string.IsNullOrWhiteSpace(name) &&
             (string?)info["glyph"] is { Length: <= 128 } glyph &&
-            JsonNode.DeepEquals(Label(new(key[7..],name,glyph,SuperCustomAction.Open)),item)) return;
+            (ValidLaunch(item,info) || JsonNode.DeepEquals(Label(new(key[7..],name,glyph,SuperCustomAction.Open)),item))) return;
         if (Script(item) && (string?)item["val"] is { Length: > 0 and <= 350000 } encoded)
         {
             var bytes = Convert.FromBase64String(encoded);
@@ -86,7 +170,7 @@ internal static class SmartItems
     }
 
     // 在 SettingsStore 的写锁内再次比较，保留程序专属规则及其原有位置。
-    internal static SuperPanelSettings? Merge(SuperPanelSettings panel, JsonObject incoming, JsonObject? expected)
+    internal static SuperPanelSettings? Merge(SuperPanelSettings panel, JsonObject incoming, JsonObject? expected, Dictionary<string,SmartScript> scripts, string root)
     {
         string key = Key(incoming);
         if (key == Order)
@@ -137,14 +221,15 @@ internal static class SmartItems
         if (!(panel.SmartRules ?? []).Any(r => Portable(r) && r.Actions.Contains(SuperActionIds.CustomPrefix + id))) return panel;
         var actions = panel.CustomActions;
         var local = actions.FirstOrDefault(c => c.Id == id);
-        var label = local == null ? null : Label(local);
+        var label = local == null ? null : ActionItem(local,scripts);
         if (JsonNode.DeepEquals(label,incoming)) return panel;
         if (!JsonNode.DeepEquals(label,expected) ||
             local == null && actions.Length >= SuperPanelSettings.MaxCustomActions) return null;
         string name = (string)incoming["val"]!["name"]!, glyph = (string)incoming["val"]!["glyph"]!;
-        // 没有对应本机动作时仅建不可执行的待配置项，用户可通过原有编辑器绑定。
-        return panel with { CustomActions = local == null
-            ? [..actions, new(id,name,glyph,SuperCustomAction.Open) { SceneNames=["text"] }]
-            : actions.Select(a => a.Id == id ? a with { Name=name,Glyph=glyph } : a).ToArray() };
+        var next=(local ?? new SuperCustomAction(id,name,glyph,SuperCustomAction.Open) { SceneNames=["text"] })
+            with { Name=name,Glyph=glyph };
+        if (Launch(incoming)) next=Bind(next,incoming["val"]!.AsObject(),scripts,root);
+        return panel with { CustomActions = local == null ? [..actions,next] :
+            actions.Select(a => a.Id == id ? next : a).ToArray() };
     }
 }

@@ -49,9 +49,9 @@ internal sealed partial class SyncService
         internal string? Selection()
         {
             var settings = store.Current;
-            if (!settings.SyncOptions.SyncSmart || settings.SyncOptions.SmartScripts is not { Count: > 0 }) return null;
-            var approved = Scripts(settings);
-            return approved.Count == 0 ? null : Hash(string.Join("\n",approved.OrderBy(kv => kv.Key,StringComparer.Ordinal)
+            if (!settings.SyncOptions.SyncSmart) return null;
+            var scripts = Scripts(settings);
+            return scripts.Count == 0 ? null : Hash(string.Join("\n",scripts.OrderBy(kv => kv.Key,StringComparer.Ordinal)
                 .Select(kv => kv.Key + "\0" + kv.Value.FilePath)));
         }
 
@@ -66,7 +66,7 @@ internal sealed partial class SyncService
             });
         }
         Dictionary<string,SmartScript> Scripts(PaneSettings s) =>
-            SmartScript.Candidates(s,store.DirectoryPath).Where(f => f.Approved(s)).ToDictionary(f => "script/" + f.Id);
+            SmartScript.Candidates(s,store.DirectoryPath).ToDictionary(f => "script/" + f.Id);
 
         public void Capture(SyncJournal j, byte[] key, string device)
         {
@@ -89,7 +89,7 @@ internal sealed partial class SyncService
                     if (!record.SmartConflict) { record.SmartIncoming=null; record.Dirty=false; }
                 }
             }
-            foreach (var item in SmartItems.Settings(settings.SuperPanel)) Track(item);
+            foreach (var item in SmartItems.Settings(settings.SuperPanel,Scripts(settings))) Track(item);
             foreach (var script in Scripts(settings).Values)
             {
                 var id = SyncCrypto.Id(key,Category,"script/" + script.Id);
@@ -108,8 +108,8 @@ internal sealed partial class SyncService
             Unavailable = unavailable.ToArray();
             foreach (var (id,r) in j.Records.Where(p => p.Value.Category == Category && !seen.Contains(p.Key)).ToArray())
             {
-                if (r.Unknown != null || j.Pending?["snapshots"]?[id] != null) continue;
-                // 只同步之前已共享规则的删除。程序限定、撤销授权和文件缺失均不能删除其他设备的文件。
+                if (r.Unknown != null || r.SmartIncoming != null && SmartItems.Script(r.SmartIncoming) || j.Pending?["snapshots"]?[id] != null) continue;
+                // 只同步之前已共享规则的删除。程序限定、解除引用和文件缺失均不能删除其他设备的文件。
                 if (r.Body is {} body && SmartItems.IsRule(body) && settings.SuperPanel.SmartRules is {} rules &&
                     !rules.Any(rule => rule.Id == SmartItems.Key(body)[5..]))
                     Track(SmartItems.Removed(SmartItems.Key(body)[5..]));
@@ -132,7 +132,7 @@ internal sealed partial class SyncService
             if (wire["data"] == null) return Task.CompletedTask;
             string id=(string)wire["id"]!, writer=(string)wire["dev"]!;
             var body = JsonNode.Parse(SyncCrypto.Decrypt(key,Category,id,(string)wire["data"]!))!.AsObject();
-            if ((int?)body["v"] != 1)
+            if ((int?)body["v"] != 1 && !SmartItems.Launch(body))
             {
                 j.Records[id] = new() { Category=Category, Unknown=wire.DeepClone().AsObject() };
                 return Task.CompletedTask;
@@ -140,9 +140,12 @@ internal sealed partial class SyncService
             SmartItems.Check(body);
             string k=SmartItems.Key(body);
             if (SyncCrypto.Id(key,Category,k) != id) throw new InvalidDataException("smart id");
-            if (SmartItems.Script(body) && !Scripts(store.Current).ContainsKey(k)) return Task.CompletedTask;
             var r=j.Records.GetValueOrDefault(id);
             if (r == null || r.Unknown != null) j.Records[id]=r=new() { Category=Category };
+            // 旧版只有名称和图标，不能用它清空本机已有的启动信息。
+            if (r.Body != null && SmartItems.Launch(r.Body) && !SmartItems.Launch(body) &&
+                k.StartsWith("action/") && JsonNode.DeepEquals(r.Body["val"]!["name"],body["val"]!["name"]) &&
+                JsonNode.DeepEquals(r.Body["val"]!["glyph"],body["val"]!["glyph"])) return Task.CompletedTask;
             var op=(string?)wire["opId"];
             if (op != null && op == r.Operation) return Task.CompletedTask;
             bool concurrent = r.Writer != null && ((long?)wire["parents"]?[r.Writer] ?? 0) < r.Base;
@@ -175,7 +178,7 @@ internal sealed partial class SyncService
         public void Apply(SyncJournal journal)
         {
             var changes = journal.Records.Values.Where(r => r.Category == Category && r.SmartIncoming != null && !r.SmartConflict)
-                .OrderBy(r => SmartItems.IsRule(r.SmartIncoming!) ? 0 : SmartItems.IsOrder(r.SmartIncoming) ? 2 : 1).ToArray();
+                .OrderBy(r => SmartItems.IsRule(r.SmartIncoming!) ? 0 : SmartItems.Script(r.SmartIncoming!) ? 3 : SmartItems.IsOrder(r.SmartIncoming) ? 2 : 1).ToArray();
             string? directory = null;
             string Backup(string name)
             {
@@ -194,24 +197,26 @@ internal sealed partial class SyncService
                     string k = SmartItems.Key(incoming);
                     if (SmartItems.Script(incoming))
                     {
-                        if (!Scripts(current).TryGetValue(k,out var script) || Unavailable.Contains(script.Id)) continue;
+                        if (!Scripts(current with { SuperPanel=panel }).TryGetValue(k,out var script)) continue;
                         try
                         {
                             byte[] expected = item.Body == null ? [] : Convert.FromBase64String((string)item.Body["val"]!);
                             var bytes = Convert.FromBase64String((string)incoming["val"]!);
                             var name = Path.GetFileName(script.FilePath);
                             if (name.Length > 100) name=name[..100];
-                            item.SmartConflict = !script.Replace(expected,bytes,Backup(name + "." + Hash(k)[..10] + ".bak"));
+                            if (item.Body == null && !File.Exists(script.FilePath) && script.CreateManaged(store.DirectoryPath,bytes))
+                                Unavailable = Unavailable.Where(id => id != script.Id).ToArray();
+                            else item.SmartConflict = !script.Replace(expected,bytes,Backup(name + "." + Hash(k)[..10] + ".bak"));
                         }
                         catch (Exception e) when (SmartScript.Unavailable(e))
                         {
-                            Unavailable = [..Unavailable,script.Id];
+                            if (!Unavailable.Contains(script.Id)) Unavailable = [..Unavailable,script.Id];
                             continue;
                         }
                     }
                     else
                     {
-                        var updated = SmartItems.Merge(panel,incoming,item.Body);
+                        var updated = SmartItems.Merge(panel,incoming,item.Body,Scripts(current with { SuperPanel=panel }),store.DirectoryPath);
                         item.SmartConflict = updated == null;
                         if (updated != null) panel = updated;
                     }

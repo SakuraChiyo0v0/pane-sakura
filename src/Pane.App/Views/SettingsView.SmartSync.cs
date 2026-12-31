@@ -36,20 +36,10 @@ public sealed partial class SettingsView
                 var settings = app.Store.Current with { SyncOptions=sync.Options };
                 foreach (var file in SmartScript.Candidates(settings,app.Store.DirectoryPath))
                 {
-                    var toggle = Switch(file.Approved(settings), allow => ChangeSmartSync(sync, options =>
-                    {
-                        var scripts = new Dictionary<string,string>(options.SmartScripts ?? []);
-                        if (allow) scripts[file.Id] = file.FilePath;
-                        else scripts.Remove(file.Id);
-                        return options with { SmartScripts=scripts.Count == 0 ? null : scripts };
-                    }));
-                    Enable(toggle,!syncBusy);
                     string name = Path.GetFileName(file.FilePath);
-                    AutomationProperties.SetName(toggle, string.Format(Strings.Smart_ShareFile,name));
-                    AutomationProperties.SetAutomationId(toggle,"smart-script-" + file.Id);
                     string detail = sync.UnavailableSmartScripts.Contains(file.Id)
                         ? file.FilePath + "\n" + Strings.Smart_Unavailable : file.FilePath;
-                    rows.Add(Row(name,detail,toggle));
+                    rows.Add(Row(name,detail));
                 }
                 foreach (var conflict in sync.SmartConflicts)
                 {
