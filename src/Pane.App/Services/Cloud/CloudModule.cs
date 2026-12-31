@@ -63,7 +63,6 @@ internal sealed class CloudModule(Func<IAccountService> create, SettingsStore st
                 previous?.Dispose();
             }
         }
-        UpdateService.ApplyMemberDefault(store, account);
     }
     public async Task StopAsync(CancellationToken token)
     {

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Pane.Contracts;
 using Pane.Services.Updates;
 using Pane.Services.Setup;
@@ -15,6 +17,63 @@ internal static class UpdateTests
         UpdateService Service(string suffix = "main", Action<string>? install = null) => new("0.1.99", Path.Combine(root, suffix), () => auto, install ?? (_ => { }), server.Url);
         try
         {
+            // 旧选项、旧缓存和同名的上游包都不能改变生产更新渠道。这里不发起外网请求。
+            const string repo = "https://github.com/SakuraChiyo0v0/pane-sakura";
+            const string version = "2.4.0", name = "Pane-Setup-2.4.0.exe";
+            Check(UpdateService.ProductionSource.AbsoluteUri == "https://api.github.com/repos/SakuraChiyo0v0/pane-sakura/releases/latest", "Sakura feed");
+            string production = Path.Combine(root, "sakura");
+            var note = new UpdateRelease(version, "", null, 3, repo + "/releases/tag/v" + version);
+            void Seed(string folder, UpdateRelease release, UpdateOrigin origin)
+            {
+                var bytes = new byte[] { 1, 2, 3 };
+                Directory.CreateDirectory(folder);
+                File.WriteAllBytes(Path.Combine(folder, name), bytes);
+                var record = new CachedUpdate(release, Convert.ToHexString(SHA256.HashData(bytes)), origin);
+                File.WriteAllText(Path.Combine(folder, "ready.json"), JsonSerializer.Serialize(record, ReleaseNotesJson.Default.CachedUpdate));
+            }
+            var isolated = Path.Combine(production, UpdateService.CacheFolder);
+            Seed(Path.Combine(production, "updates"), note, UpdateOrigin.GitHub);
+            UpdateService Production(UpdateSource old) => new("2.3.0", production, () => false,
+                _ => throw new Exception("unexpected installation"), selectedSource: () => old);
+            foreach (var old in new[] { UpdateSource.GitHub, UpdateSource.MirrorChyan, UpdateSource.PaneCloud })
+            {
+                using var svc = Production(old);
+                Check(svc.EffectiveSource == UpdateSource.GitHub && svc.State == UpdateState.Idle, "ignore legacy source and cache " + old);
+            }
+            var other = note with { PageUrl = "https://github.com/other/app/releases/tag/v" + version };
+            Seed(isolated, other, UpdateOrigin.GitHub);
+            using (var svc = Production(UpdateSource.GitHub))
+                Check(svc.State == UpdateState.Idle, "ignore another repository's cached release");
+            Seed(isolated, note, UpdateOrigin.MirrorChyan);
+            using (var svc = Production(UpdateSource.GitHub))
+                Check(svc.State == UpdateState.Idle, "ignore legacy mirror cache");
+            Seed(isolated, note, UpdateOrigin.GitHub);
+            using (var svc = Production(UpdateSource.PaneCloud))
+            {
+                Check(svc.State == UpdateState.Ready && svc.Latest?.Version == version, "restore verified Sakura cache");
+                static JsonElement Asset(string url)
+                {
+                    using var json = JsonDocument.Parse("{\"browser_download_url\":\"" + url + "\"}");
+                    return json.RootElement.Clone();
+                }
+                var address = repo + "/releases/download/v2.4.0/" + name;
+                Check(svc.ReleaseAsset(Asset(address), version, name).AbsoluteUri == address, "matching release asset");
+                Check(svc.ReleasePage(note.PageUrl, version).AbsoluteUri == note.PageUrl, "matching release page");
+                Check(svc.ValidateUrl("https://release-assets.githubusercontent.com/test").Host == "release-assets.githubusercontent.com", "GitHub download redirect");
+                void Reject(Func<Uri> attempt)
+                {
+                    try { attempt(); }
+                    catch (InvalidDataException) { Check(true, "refused alternate source"); return; }
+                    throw new Exception("Accepted a release from a different source");
+                }
+                Reject(() => svc.ReleaseAsset(Asset(address), "2.4.1", name));
+                Reject(() => svc.ReleaseAsset(Asset(address.Replace("pane-sakura", "another")), version, name));
+                Reject(() => svc.ReleaseAsset(Asset(address), version, "SHA256SUMS.txt"));
+                Reject(() => svc.ReleasePage(other.PageUrl, version));
+                Reject(() => svc.ValidateUrl("https://github.com/other/app/releases/download/v2.4.0/file.zip"));
+                Reject(() => svc.ValidateUrl("https://unrelated.githubusercontent.com/test"));
+                Reject(() => svc.ValidateUrl("http://release-assets.githubusercontent.com/test"));
+            }
             count += await IncrementalUpdateTests.Run(root);
             using var service = Service();
             Check(service.FailedStep == null, "Idle 没有失败阶段");
@@ -42,7 +101,7 @@ internal static class UpdateTests
             using (var bad = Service("bad"))
             {
                 server.BadHash = true; await bad.CheckAsync(default); await bad.DownloadAsync(default);
-                Check(bad.State == UpdateState.Failed && !Directory.EnumerateFiles(Path.Combine(root, "bad", "updates")).Any(), "核对不符删除临时包");
+                Check(bad.State == UpdateState.Failed && !Directory.EnumerateFiles(Path.Combine(root, "bad", UpdateService.CacheFolder)).Any(), "核对不符删除临时包");
                 server.BadHash = false; await bad.DownloadAsync(default); Check(bad.State == UpdateState.Ready, "失败后可重试");
             }
             using (var offline = Service("offline"))
@@ -56,7 +115,7 @@ internal static class UpdateTests
             {
                 await cancelled.CheckAsync(default); server.Slow = true;
                 using var token = new CancellationTokenSource(100); await cancelled.DownloadAsync(token.Token);
-                Check(cancelled.State == UpdateState.Available && !Directory.EnumerateFiles(Path.Combine(root, "cancel", "updates")).Any(), "下载取消清理"); server.Slow = false;
+                Check(cancelled.State == UpdateState.Available && !Directory.EnumerateFiles(Path.Combine(root, "cancel", UpdateService.CacheFolder)).Any(), "下载取消清理"); server.Slow = false;
             }
             auto = true;
             using (var automatic = Service("auto")) { await automatic.CheckAsync(default); Check(automatic.State == UpdateState.Ready, "自动设置打开时连续下载"); }
@@ -80,7 +139,7 @@ internal static class UpdateTests
                 await installer.CheckAsync(default); await installer.DownloadAsync(default); installer.InstallAndRestart();
                 Check(launched != null && File.Exists(launched), "Ready 启动核对过的包");
                 server.Version = "0.1.101"; await installer.CheckAsync(default); await installer.DownloadAsync(default);
-                Check(Directory.GetFiles(Path.Combine(root, "install", "updates"), "*.exe").Length == 1, "只保留最新安装包");
+                Check(Directory.GetFiles(Path.Combine(root, "install", UpdateService.CacheFolder), "*.exe").Length == 1, "只保留最新安装包");
             }
             Check(UpdateService.PlainNotes(new string('a', 2100)).Length == 2000, "说明长度限制");
             // 预热共享 Timer 队列后测服务本身，不把运行时首次启动的共享线程算成服务常驻线程。

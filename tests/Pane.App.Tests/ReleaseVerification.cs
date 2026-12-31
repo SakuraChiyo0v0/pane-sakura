@@ -136,7 +136,7 @@ internal static class ReleaseVerification
                 Require(service.State == UpdateState.Available && service.Latest?.Version == version, service.Error ?? "更新检查失败");
                 await service.DownloadAsync(token);
                 Require(service.State == UpdateState.Ready, service.Error ?? "未到 Ready");
-                string downloaded = Path.Combine(root, "updates", name);
+                string downloaded = Path.Combine(root, UpdateService.CacheFolder, name);
                 byte[] serviceBytes = await File.ReadAllBytesAsync(downloaded, token);
                 byte[] directBytes = await File.ReadAllBytesAsync(Path.Combine(root, name), token);
                 Require(SHA256.HashData(serviceBytes).SequenceEqual(SHA256.HashData(directBytes)), "两次下载不一致");

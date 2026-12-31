@@ -7,7 +7,7 @@
     <OptimizationPreference>Size</OptimizationPreference><InvariantGlobalization>true</InvariantGlobalization>
     <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>pane</AssemblyName><RootNamespace>Pane.Cli</RootNamespace>
-    <Product>Pane</Product><AssemblyTitle>Pane 命令行</AssemblyTitle><Description>Pane 命令行</Description><Company>LBEILC</Company>
+    <Product>Pane Sakura</Product><AssemblyTitle>Pane Sakura 命令行</AssemblyTitle><Description>Pane Sakura 命令行</Description><Company>SakuraChiyo0v0</Company>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <!-- 未由构建脚本显式传入版本号时，从与 Pane 发版相同的来源（ReleaseNotes）取版本号，不手写。 -->

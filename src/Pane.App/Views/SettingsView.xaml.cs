@@ -247,11 +247,9 @@ public sealed partial class SettingsView : UserControl, IPanelView
     void OnMouseStatus() { if(app.Store.Current.LocalHotkeys.Values.Any(HotkeyPolicy.IsMouse)) Later(); }
     void OnHotkeyOccupied(object? sender, HotkeyConflict e) => Later();
     // 可能在后台线程触发
-    // 正在 CDK 框里打字时不重建（重建会换掉输入框、丢焦点）：记下来，离开输入框时再刷新（SettingsView.About.cs）
     void OnUpdateChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() =>
     {
         if (current.Id != "about") return;
-        if (cdkBox is { FocusState: not FocusState.Unfocused }) { updateRenderPending = true; return; }
         Later(0);
     });
     void OnFileSearchChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() => { if (current.Id == "launcher") Later(0); });

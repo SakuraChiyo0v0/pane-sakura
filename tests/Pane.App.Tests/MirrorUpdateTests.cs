@@ -90,7 +90,7 @@ internal static class MirrorUpdateTests
                 Check(service.CdkStatus == MirrorCdkStatus.Valid && service.CdkExpires == DateTimeOffset.FromUnixTimeSeconds(expires), "有效 CDK 到期日");
                 await service.DownloadAsync(default);
                 Check(service.State == UpdateState.Ready && service.DownloadFrom == UpdateOrigin.MirrorChyan && mirrorDownloads == 1, "Mirror 下载哈希校验");
-                string record = Path.Combine(root, "valid", "updates", "ready.json");
+                string record = Path.Combine(root, "valid", UpdateService.CacheFolder, "ready.json");
                 Check(!File.ReadAllText(record).Contains("/cdn/") && !File.ReadAllText(record).Contains(cdk), "缓存不存秘密地址");
                 using var restored = Service("valid");
                 Check(restored.State == UpdateState.Ready && restored.DownloadFrom == UpdateOrigin.MirrorChyan && restored.CdkStatus == MirrorCdkStatus.Valid, "重启恢复来源及 CDK");
@@ -145,7 +145,7 @@ internal static class MirrorUpdateTests
             using (var bad = Service("bad"))
             {
                 badHash = true; bad.SaveMirrorCdk(cdk); await bad.CheckAsync(default); await bad.DownloadAsync(default);
-                Check(bad.State == UpdateState.Failed && bad.FailedStep == UpdateStep.Download && !Directory.EnumerateFiles(Path.Combine(root, "bad", "updates")).Any(), "篡改包清理");
+                Check(bad.State == UpdateState.Failed && bad.FailedStep == UpdateStep.Download && !Directory.EnumerateFiles(Path.Combine(root, "bad", UpdateService.CacheFolder)).Any(), "篡改包清理");
                 badHash = false;
             }
             foreach (int failuresToSet in new[] { 1, 2 })

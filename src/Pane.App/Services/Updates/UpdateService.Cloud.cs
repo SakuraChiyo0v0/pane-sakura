@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Pane.Contracts;
 using Pane.Services.Setup;
-using Pane.Settings;
 
 namespace Pane.Services.Updates;
 
@@ -28,17 +27,6 @@ internal sealed partial class UpdateService
 
     static bool Member(CloudSubscription? s) => s != null && s.Status is SubscriptionStatus.Trial or SubscriptionStatus.Active
         && (s.Lifetime || s.ExpiresAt > DateTimeOffset.UtcNow);
-
-    internal static void ApplyMemberDefault(SettingsStore store, ICloudUpdateAccount account)
-    {
-        if (account.State != AccountState.SignedIn || !Member(account.Profile?.Subscription)) return;
-        string marker = Path.Combine(store.DirectoryPath, "updates", "member-source");
-        if (File.Exists(marker)) return;
-        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
-        store.UpdateFromSync(s => s.Update.Source == UpdateSource.GitHub
-            ? s with { Update = s.Update with { Source = UpdateSource.PaneCloud } } : s);
-        File.WriteAllText(marker, "");
-    }
 
     async Task<ICloudUpdateAccount> Eligible(CancellationToken token, bool allowPack = false)
     {
@@ -81,7 +69,7 @@ internal sealed partial class UpdateService
             }
             var installer = files[setup].Asset;
             string notes = root.TryGetProperty("notes", out var body) ? body.GetString() ?? "" : "";
-            Latest = new(version, PlainNotes(notes), published, installer.Size, $"https://github.com/LBEILC/Pane/releases/tag/v{version}",
+            Latest = new(version, PlainNotes(notes), published, installer.Size, Page(version),
                 ReleaseNotesCatalog.ParseMarkdown(notes, version, published));
             if (files.TryGetValue(patch, out var delta) && files.TryGetValue(manifest, out var list))
             {

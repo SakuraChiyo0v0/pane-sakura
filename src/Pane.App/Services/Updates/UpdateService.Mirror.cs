@@ -20,12 +20,11 @@ internal sealed partial class UpdateService
 {
     const string MirrorOs = "win", MirrorArch = "x64";
     internal const string MirrorSecretFile = "mirror-cdk.bin";
-    static readonly Uri MirrorSource = new("https://mirrorchyan.com/api/resources/Pane/latest");
     readonly object checkSync = new();
     CancellationTokenSource? checking;
     long checkGeneration;
     Func<UpdateSource> selectedSource = () => UpdateSource.GitHub;
-    Uri mirrorSource = MirrorSource;
+    Uri? mirrorSource;
     SecretStore secrets = null!;
     DateOnly? quotaDay;
     MirrorTicket? mirrorTicket;
@@ -42,7 +41,7 @@ internal sealed partial class UpdateService
         selectedSource = selection ?? (() => UpdateSource.GitHub);
         if (testSource != null && (testSource.Scheme != "http" || testSource.Host != "127.0.0.1"))
             throw new ArgumentException("测试源必须是本机 HTTP 服务");
-        mirrorSource = testSource ?? MirrorSource;
+        mirrorSource = testSource;
         secrets = new(data);
         try
         {
@@ -59,6 +58,7 @@ internal sealed partial class UpdateService
     void PersistCdk() => secrets.Write(MirrorSecretFile, MirrorCdk.Length == 0 ? null : JsonSerializer.Serialize(new MirrorSecret(MirrorCdk, CdkExpires), MirrorJson.Default.MirrorSecret));
     public void SaveMirrorCdk(string cdk)
     {
+        if (mirrorSource == null) throw new NotSupportedException();
         lock (checkSync)
         {
             cdk = cdk.Trim(); if (cdk == MirrorCdk) return;
@@ -119,7 +119,7 @@ internal sealed partial class UpdateService
         var query = new Dictionary<string, string> { ["os"] = MirrorOs, ["arch"] = MirrorArch, ["channel"] = "stable", ["user_agent"] = "Pane" };
         if (cdk.Length > 0) query["cdk"] = cdk;
         using var encoded = new FormUrlEncodedContent(query);
-        var url = new UriBuilder(mirrorSource) { Query = await encoded.ReadAsStringAsync(token).ConfigureAwait(false) }.Uri;
+        var url = new UriBuilder(mirrorSource ?? throw new InvalidOperationException()) { Query = await encoded.ReadAsStringAsync(token).ConfigureAwait(false) }.Uri;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(MirrorTimeout);
         using var response = await http.GetAsync(url, timeout.Token).ConfigureAwait(false);
@@ -190,14 +190,14 @@ internal sealed partial class UpdateService
         mirrorTicket = allowTicket ? Ticket(data) : null;
         string body = data.TryGetProperty("release_note", out var notes) ? notes.GetString() ?? "" : "";
         long size = data.TryGetProperty("filesize", out var bytes) && bytes.ValueKind == JsonValueKind.Number && bytes.TryGetInt64(out long value) ? Math.Max(0, value) : 0;
-        Latest = new(version, PlainNotes(body), null, size, "https://github.com/LBEILC/Pane/releases/tag/v" + version,
+        Latest = new(version, PlainNotes(body), null, size, Page(version),
             ReleaseNotesCatalog.ParseMarkdown(body, version, LastChecked!.Value));
         DownloadFrom = mirrorTicket == null ? UpdateOrigin.GitHub : UpdateOrigin.MirrorChyan;
     }
     Uri ValidateMirrorUrl(string text)
     {
         if (!Uri.TryCreate(text, UriKind.Absolute, out var url) || url.UserInfo.Length != 0 ||
-            !(mirrorSource != MirrorSource ? url.Scheme == "http" && url.Host == "127.0.0.1" && url.Port == mirrorSource.Port : url.Scheme == "https"))
+            !(mirrorSource != null && url.Scheme == "http" && url.Host == "127.0.0.1" && url.Port == mirrorSource.Port))
             throw new InvalidDataException();
         return url;
     }
@@ -214,8 +214,8 @@ internal sealed partial class UpdateService
             throw new JsonException();
         var files = root.GetProperty("assets").EnumerateArray().ToArray();
         var package = files.Single(f => f.GetProperty("name").GetString() == $"Pane-Setup-{Latest.Version}.exe");
-        asset = ValidateUrl(package.GetProperty("browser_download_url").GetString()!);
-        sums = ValidateUrl(files.Single(f => f.GetProperty("name").GetString() == "SHA256SUMS.txt").GetProperty("browser_download_url").GetString()!);
+        asset = ReleaseAsset(package, Latest.Version, $"Pane-Setup-{Latest.Version}.exe");
+        sums = ReleaseAsset(files.Single(f => f.GetProperty("name").GetString() == "SHA256SUMS.txt"), Latest.Version, "SHA256SUMS.txt");
         Latest = Latest with { SizeBytes = package.GetProperty("size").GetInt64() };
     }
     bool TryReuseReady()

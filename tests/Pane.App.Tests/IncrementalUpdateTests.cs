@@ -105,7 +105,7 @@ internal static class IncrementalUpdateTests
                 PayloadPatch.VerifyDirectory(Path.GetDirectoryName(launched!)!, PayloadPatch.Manifest(manifest, to));
                 count++;
             }
-            else Check(!Directory.EnumerateDirectories(Path.Combine(directory, "updates"), "patch-*").Any(), scenario + " 清掉重建目录");
+            else Check(!Directory.EnumerateDirectories(Path.Combine(directory, UpdateService.CacheFolder), "patch-*").Any(), scenario + " 清掉重建目录");
         }
         Console.WriteLine($"PASS incremental update assertions={count}");
         return count;

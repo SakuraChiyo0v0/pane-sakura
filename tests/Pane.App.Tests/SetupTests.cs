@@ -55,8 +55,8 @@ internal static partial class SetupTests
             using (var registration = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "uninstall.json"))))
             {
                 var fields = registration.RootElement;
-                Check(fields.GetProperty("DisplayName").GetString() == "Pane" && fields.GetProperty("DisplayVersion").GetString() == "0.1.123", "名称版本");
-                Check(fields.GetProperty("Publisher").GetString() == "LBEILC" && fields.GetProperty("DisplayIcon").GetString() == paths.Exe, "发布者图标");
+                Check(fields.GetProperty("DisplayName").GetString() == "Pane Sakura" && fields.GetProperty("DisplayVersion").GetString() == "0.1.123", "名称版本");
+                Check(fields.GetProperty("Publisher").GetString() == "SakuraChiyo0v0" && fields.GetProperty("DisplayIcon").GetString() == paths.Exe, "发布者图标");
                 Check(fields.GetProperty("InstallLocation").GetString() == paths.Root && fields.GetProperty("EstimatedSize").GetInt32() == 1, "安装位置及 KiB 大小");
                 Check(fields.GetProperty("UninstallString").GetString() == $"\"{paths.Uninstaller}\"", "卸载命令引号");
                 Check(File.ReadAllText(paths.Uninstaller) == "uninstaller", "根目录独立卸载程序");

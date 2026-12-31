@@ -12,7 +12,12 @@ namespace Pane.Services.Updates;
 
 internal sealed partial class UpdateService : IUpdateService, IDisposable
 {
-    internal static readonly Uri ProductionSource = new("https://api.github.com/repos/LBEILC/Pane/releases/latest");
+    internal const string Repository = "SakuraChiyo0v0/pane-sakura";
+    internal const string RepositoryUrl = "https://github.com/" + Repository;
+    internal static readonly Uri ProductionSource = new($"https://api.github.com/repos/{Repository}/releases/latest");
+    // 共享原有设置和应用数据，但不能恢复、覆盖或清除上游下载的安装程序。
+    internal static readonly string CacheFolder = Path.Combine("updates", "sakura");
+    internal UpdateSource EffectiveSource => selectedSource();
     readonly HttpClient http;
     readonly Uri source;
     readonly string directory;
@@ -41,7 +46,7 @@ internal sealed partial class UpdateService : IUpdateService, IDisposable
         Func<UpdateSource>? selectedSource = null, Uri? testMirrorSource = null, string? testBaseline = null, bool portable = false)
     {
         this.portable = portable;
-        CurrentVersion = version; directory = Path.Combine(data, "updates");
+        CurrentVersion = version; directory = Path.Combine(data, CacheFolder);
         baseline = testBaseline ?? AppContext.BaseDirectory;
         this.automatic = automatic; this.install = install; source = testSource ?? ProductionSource;
         if (testSource != null && (testSource.Scheme != "http" || testSource.Host != "127.0.0.1"))
@@ -49,7 +54,8 @@ internal sealed partial class UpdateService : IUpdateService, IDisposable
         http = new(new HttpClientHandler { UseCookies = false, UseDefaultCredentials = false, AllowAutoRedirect = false });
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Pane/" + version);
         http.Timeout = TimeSpan.FromMinutes(10);
-        InitializeMirror(data, selectedSource, testMirrorSource);
+        // Mirror 酱和 Pane 云只提供上游版本。产品不读取旧 CDK，也不接受旧设置中的更新源。
+        if (testSource != null) InitializeMirror(data, selectedSource, testMirrorSource);
         timer = new Timer(_ => _ = TickAsync(), null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(24));
         if (!portable) RestoreReady();
     }
@@ -58,7 +64,7 @@ internal sealed partial class UpdateService : IUpdateService, IDisposable
     public Task CheckAsync(CancellationToken cancellationToken) => CheckOperation(cancellationToken, false);
     async Task CheckCore(CancellationToken token, bool scheduled)
     {
-            var selection = selectedSource();
+            var selection = EffectiveSource;
             if (selection == UpdateSource.GitHub && DateTimeOffset.UtcNow < retryAfter) return;
             activeStep = UpdateStep.Check;
             Set(UpdateState.Checking); LastChecked = DateTimeOffset.UtcNow;
@@ -90,19 +96,21 @@ internal sealed partial class UpdateService : IUpdateService, IDisposable
             using var response = await GetAsync(source, token).ConfigureAwait(false);
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token).ConfigureAwait(false));
             var root = json.RootElement;
-            string version = root.GetProperty("tag_name").GetString()!.TrimStart('v');
+            string tag = root.GetProperty("tag_name").GetString() ?? throw new InvalidDataException();
+            if (!tag.StartsWith('v')) throw new InvalidDataException();
+            string version = tag[1..];
             if (root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean() ||
                 !Regex.IsMatch(version, @"^\d+\.\d+\.\d+(\.\d+)?$") || SetupFiles.CompareVersions(version, CurrentVersion) <= 0)
             { Set(UpdateState.UpToDate); return; }
             string name = $"Pane-Setup-{version}.exe";
             var files = root.GetProperty("assets").EnumerateArray().ToArray();
             var package = files.Single(f => f.GetProperty("name").GetString() == name);
-            asset = ValidateUrl(package.GetProperty("browser_download_url").GetString()!);
-            sums = ValidateUrl(files.Single(f => f.GetProperty("name").GetString() == "SHA256SUMS.txt").GetProperty("browser_download_url").GetString()!);
+            asset = ReleaseAsset(package, version, name);
+            sums = ReleaseAsset(files.Single(f => f.GetProperty("name").GetString() == "SHA256SUMS.txt"), version, "SHA256SUMS.txt");
             string body = root.GetProperty("body").GetString() ?? "";
             var published = root.GetProperty("published_at").GetDateTimeOffset();
             Latest = new(version, PlainNotes(body), published, package.GetProperty("size").GetInt64(),
-                ValidateUrl(root.GetProperty("html_url").GetString()!).AbsoluteUri, ReleaseNotesCatalog.ParseMarkdown(body, version, published));
+                ReleasePage(root.GetProperty("html_url").GetString(), version).AbsoluteUri, ReleaseNotesCatalog.ParseMarkdown(body, version, published));
             DownloadFrom = UpdateOrigin.GitHub;
             if (selectedSource() != UpdateSource.MirrorChyan) SelectIncremental(files, version);
     }
@@ -193,11 +201,31 @@ internal sealed partial class UpdateService : IUpdateService, IDisposable
         foreach (string old in Directory.EnumerateFiles(directory, "Pane-Setup-*.exe")) if (old != path) File.Delete(old);
         readyPath = path; DownloadProgress = 1; Set(UpdateState.Ready);
     }
-    Uri ValidateUrl(string text)
+    internal static string Page(string version) => $"{RepositoryUrl}/releases/tag/v{version}";
+
+    internal Uri ReleasePage(string? value, string version)
+    {
+        if (string.IsNullOrEmpty(value) || source == ProductionSource && value != Page(version))
+            throw new InvalidDataException();
+        return ValidateUrl(value);
+    }
+
+    internal Uri ReleaseAsset(JsonElement assetInfo, string version, string name)
+    {
+        var value = assetInfo.GetProperty("browser_download_url").GetString();
+        if (string.IsNullOrEmpty(value) || source == ProductionSource && value != $"{RepositoryUrl}/releases/download/v{version}/{name}")
+            throw new InvalidDataException();
+        return ValidateUrl(value);
+    }
+
+    internal Uri ValidateUrl(string text)
     {
         var url = new Uri(text);
         bool allowed = source != ProductionSource ? url.Scheme == "http" && url.Host == "127.0.0.1" && url.Port == source.Port :
-            url.Scheme == "https" && (url.Host == "github.com" || url.Host == "api.github.com" || url.Host.EndsWith(".githubusercontent.com", StringComparison.OrdinalIgnoreCase));
+            url.Scheme == "https" && url.IsDefaultPort && url.Fragment.Length == 0 && (
+                url.Host == "github.com" && url.AbsolutePath.StartsWith("/" + Repository + "/releases/", StringComparison.Ordinal) ||
+                url.Host == "api.github.com" && url.AbsolutePath.StartsWith("/repos/" + Repository + "/releases/", StringComparison.Ordinal) ||
+                url.Host is "release-assets.githubusercontent.com" or "objects.githubusercontent.com" or "github-releases.githubusercontent.com");
         if (!allowed || url.UserInfo.Length != 0) throw new InvalidDataException();
         return url;
     }
@@ -217,6 +245,7 @@ internal sealed partial class UpdateService : IUpdateService, IDisposable
             if (!File.Exists(record)) return;
             var cache = JsonSerializer.Deserialize(File.ReadAllText(record), ReleaseNotesJson.Default.CachedUpdate);
             if (cache?.Release is not {} release || !Regex.IsMatch(release.Version, @"^\d+\.\d+\.\d+(\.\d+)?$")) return;
+            if (source == ProductionSource && (cache.Origin != UpdateOrigin.GitHub || release.PageUrl != Page(release.Version))) return;
             if (SetupFiles.CompareVersions(release.Version, CurrentVersion) <= 0)
             {
                 if (cache.DirectoryId is Guid id)

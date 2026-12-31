@@ -129,7 +129,7 @@ internal static class ReleaseNotes062Tests
             using(var newer=Service(version:"0.1.100"))Check(!StartupUpdate.TryInstall(newer,updateStore)&&updateStore.Current.Update.AutoInstallFailedVersion==null,"new version clears latch");
             Options(startup:false);using(var off=Service())Check(!StartupUpdate.TryInstall(off,updateStore),"startup toggle off");
             Options(auto:false);using(var off=Service())Check(!StartupUpdate.TryInstall(off,updateStore),"auto update off");
-            Options();File.WriteAllText(Path.Combine(data,"updates","Pane-Setup-0.1.100.exe"),"bad");using(var bad=Service())Check(!StartupUpdate.TryInstall(bad,updateStore),"tampered cache not installed");
+            Options();File.WriteAllText(Path.Combine(data,UpdateService.CacheFolder,"Pane-Setup-0.1.100.exe"),"bad");using(var bad=Service())Check(!StartupUpdate.TryInstall(bad,updateStore),"tampered cache not installed");
         }
         finally{TestTemp.Delete(root, "Pane-062-");}
         Console.WriteLine($"PASS 062 assertions={count}; externalRequests=0; realInstall=0");return count;

@@ -157,7 +157,7 @@ function Register-PaneInstallation {
     $version=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
     $bytes=(Get-ChildItem -LiteralPath (Join-Path $Root 'app') -File -Recurse | Measure-Object Length -Sum).Sum
     Set-PaneRegistration @{
-        DisplayName='Pane';DisplayVersion="$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart)";Publisher='LBEILC'
+        DisplayName='Pane Sakura';DisplayVersion="$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart)";Publisher='SakuraChiyo0v0'
         DisplayIcon=$exe;InstallLocation=$Root;EstimatedSize=[int][Math]::Min([int]::MaxValue,[Math]::Ceiling($bytes/1024))
         UninstallString=$uninstallCommand;NoModify=1;NoRepair=1
     }

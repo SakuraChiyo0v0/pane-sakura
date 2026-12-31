@@ -26,7 +26,7 @@ internal sealed class SetupIntegration(SetupPaths paths, PaneSettings defaults, 
     public bool StartWithWindows => AutostartService.PointsTo(startup.Read(), paths.Exe) && !startup.Disabled;
     public static Dictionary<string, object> Registration(SetupPaths paths, string version, long bytes) => new()
     {
-        ["DisplayName"] = "Pane", ["DisplayVersion"] = version, ["Publisher"] = "LBEILC",
+        ["DisplayName"] = "Pane Sakura", ["DisplayVersion"] = version, ["Publisher"] = "SakuraChiyo0v0",
         ["DisplayIcon"] = paths.Exe, ["InstallLocation"] = paths.Root,
         ["EstimatedSize"] = (int)Math.Min(int.MaxValue, (bytes + 1023) / 1024),
         ["UninstallString"] = $"\"{paths.Uninstaller}\"", ["NoModify"] = 1, ["NoRepair"] = 1

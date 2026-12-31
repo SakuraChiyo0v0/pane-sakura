@@ -11,6 +11,7 @@ using Pane.DesignData;
 using Pane.Hosting;
 using Pane.Settings;
 using Pane.Services.Setup;
+using Pane.Services.Updates;
 using Pane.Views.Controls;
 using Windows.Foundation;
 using G = Pane.Gestures;
@@ -25,7 +26,7 @@ public sealed partial class SettingsView
     {
         var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] ?? Strings.Update_DevelopmentVersion;
         Group(null,
-            Row("Pane", Strings.Settings_About_DescriptionTagline, Chip(app.IsPortable ? $"{version} · {Strings.Settings_About_Portable}" : version)));   // 便携版（143）在版本号旁标出
+            Row("Pane Sakura", Strings.Settings_About_DescriptionTagline, Chip(app.IsPortable ? $"{version} · {Strings.Settings_About_Portable}" : version)));   // 便携版（143）在版本号旁标出
         if (app.Updates is { } updates) RenderUpdate(updates);
         Group(Strings.Settings_About_Information,
             Row(Strings.Settings_About_License, Strings.Settings_About_LicenseDescription, Button(Strings.Common_Open, "external", () => OpenUrl(SourceUrl))),
@@ -57,7 +58,7 @@ public sealed partial class SettingsView
         return Row(Strings.Settings_About_Uninstall, can ? Strings.Settings_About_UninstallDescription : Strings.Settings_About_UninstallUnavailable, button);
     }
 
-    const string SourceUrl = "https://github.com/LBEILC/Pane";
+    const string SourceUrl = UpdateService.RepositoryUrl;
 
     static void OpenUrl(string target)
     {
@@ -119,133 +120,6 @@ public sealed partial class SettingsView
             .Select(k => (Label: k.Item2, Count: notes.Items.Count(i => i.Kind == k.Item1))).Where(k => k.Count > 0)
             .Select(k => string.Format(Strings.Update_KindCount, (object?)k.Label, (object?)k.Count)));
 
-    // ---------------- 更新源与 Mirror酱 CDK（2026-11-13，docs/design.md「Mirror酱 更新源」；原型 prototype/settings.js 的 renderUpdateSource）----------------
-    // 「更新源」分段，切换后立刻重新检查；选 Mirror酱 时就地展开 CDK 一行：输入框默认遮住、眼睛按钮显示，
-    // 失焦或回车就保存并带它检查一次（分成规则：新 CDK 第一个带它检查的 app 拿分成），说明文字跟着校验结果变；
-    // CDK 出错时多一行原因和「改用 GitHub」（直接把更新源切回 GitHub）。
-    const string MirrorUrl = "https://mirrorchyan.com/zh/projects?rid=Pane&source=pane-settings";
-    PasswordBox? cdkBox;
-    string? cdkDraft;              // 输入框里还没提交的内容：页面重建时放回去
-    bool cdkShown, updateRenderPending;
-    CancellationTokenSource? sourceCheck;
-
-    // 切换更新源、保存 CDK 后的检查：单独一个取消源，不去取消正在进行的下载（那是 Run 的 updateWork）
-    void CheckNow(IUpdateService u)
-    {
-        sourceCheck?.Cancel();
-        sourceCheck = new CancellationTokenSource();
-        _ = Guard(u.CheckAsync(sourceCheck.Token));
-        static async Task Guard(Task t) { try { await t; } catch (Exception) { } }   // 失败由服务放进 State / Error
-    }
-
-    void SaveSource(IUpdateService u, UpdateSource next)
-    {
-        if (app.Store.Current.Update.Source == next) return;
-        // 选 Mirror酱 多出来的 CDK 那一两行、说明跟着换：切换容器 upd-source 交接过渡（PANE-62，原来是展开 / 收起，换 GitHub ↔ Pane 云时说明一帧换掉）
-        BeginSwap("upd-source");
-        app.Store.Save(app.Store.Current with { Update = app.Store.Current.Update with { Source = next } });
-        CheckNow(u);
-        Later(0);
-    }
-
-    IEnumerable<FrameworkElement> SourceRows(IUpdateService u)
-    {
-        var source = app.Store.Current.Update.Source;
-        // Pane 云（2026-11-24，docs/cloud.md「会员下载加速」）：能力启用时才多这一项；停用了还选着它的按 GitHub 显示（服务也退回 GitHub）
-        bool cloudOn = app.Modules.IsActive(ModuleIds.Cloud);
-        if (source == UpdateSource.PaneCloud && !cloudOn) source = UpdateSource.GitHub;
-        bool mirror = source == UpdateSource.MirrorChyan, cloud = source == UpdateSource.PaneCloud;
-        var member = app.Account?.Profile?.Subscription.Status is SubscriptionStatus.Active or SubscriptionStatus.Trial;
-        string desc = cloud
-            ? !member ? Strings.Update_SourceCloudLocked
-              : u.CloudFallback ? u.CloudFallbackReason switch
-                {
-                    "low_quota" => Strings.Update_CloudFallbackLowQuota,
-                    "subscription_required" => Strings.Update_CloudFallbackExpired,
-                    "signed_out" => Strings.Update_CloudFallbackSignedOut,
-                    _ => Strings.Update_CloudFallbackNetwork,
-                }
-              : Strings.Update_SourceCloudDescription
-            : !mirror ? Strings.Update_SourceGitHubDescription
-            : u.CheckedFrom == UpdateOrigin.GitHub && u.State != UpdateState.Checking ? Strings.Update_SourceFellBack : Strings.Update_SourceMirrorDescription;
-        (string, string)[] options = cloudOn
-            ? [(nameof(UpdateSource.GitHub), "GitHub"), (nameof(UpdateSource.MirrorChyan), Strings.Update_SourceMirror), (nameof(UpdateSource.PaneCloud), Strings.Update_SourceCloud)]
-            : [(nameof(UpdateSource.GitHub), "GitHub"), (nameof(UpdateSource.MirrorChyan), Strings.Update_SourceMirror)];
-        var seg = Seg(options, source.ToString(), v => SaveSource(u, Enum.Parse<UpdateSource>(v)), swap: "upd-source");
-        // 选了 Pane 云但不是会员（或到期、没登录）：给去「账号」的入口
-        yield return cloud && (!member || u.CloudFallbackReason is "subscription_required" or "signed_out")
-            ? SwapText("upd-source", Row(Strings.Update_Source, desc, Button(member ? Strings.Settings_Account_Renew : Strings.Settings_Account, null, () => ShowSection("account")), seg))
-            : SwapText("upd-source", Row(Strings.Update_Source, desc, seg));
-        yield return Swap("upd-source", mirror ? MirrorRows(u) : []);
-    }
-
-    List<FrameworkElement> MirrorRows(IUpdateService u)
-    {
-        var status = u.CdkStatus;
-        bool known = u.CdkExpires is not null && status is MirrorCdkStatus.Valid or MirrorCdkStatus.Unknown;
-        string? desc = status == MirrorCdkStatus.Checking ? Strings.Update_CdkChecking
-            : known && u.CdkExpires is { } expires ? ExpiryText(expires)
-            : status == MirrorCdkStatus.Unknown ? Strings.Update_CdkUnknown
-            : status == MirrorCdkStatus.None ? Strings.Update_CdkNone : null;
-
-        var box = new PasswordBox
-        {
-            PlaceholderText = Strings.Update_CdkPlaceholder, Width = 220, Height = PaneTokens.ControlMd, Padding = new Thickness(10, 6, 10, 0),
-            FontFamily = SmallStrongProto.FontFamily, FontSize = SmallStrongProto.FontSize,
-            Password = cdkDraft ?? u.MirrorCdk,
-            PasswordRevealMode = cdkShown ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden,   // 不用自带的按住查看，统一用右边的眼睛
-        };
-        cdkBox = box;
-        box.PasswordChanged += (_, _) => cdkDraft = box.Password;
-        void Commit()
-        {
-            cdkDraft = null;
-            var value = box.Password.Trim();
-            bool changed = value != u.MirrorCdk;
-            if (changed) { u.SaveMirrorCdk(value); CheckNow(u); }
-            if (changed || updateRenderPending) { updateRenderPending = false; Later(0); }
-        }
-        box.LostFocus += (_, _) => Commit();
-        box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Commit(); e.Handled = true; } };
-        var wrap = new Border
-        {
-            Child = box, CornerRadius = new CornerRadius(((CornerRadius)Application.Current.Resources["PaneRadiusControl"]).TopLeft),
-            Background = FillProto.Background, BorderBrush = FillProto.BorderBrush, BorderThickness = new Thickness(1),
-        };
-        Button? eye = null;
-        eye = IconButton(cdkShown ? "eye-off" : "eye", cdkShown ? Strings.Update_HideCdk : Strings.Update_ShowCdk, () =>
-        {
-            cdkShown = !cdkShown;
-            box.PasswordRevealMode = cdkShown ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden;
-            ((PaneIcon)eye!.Content).Glyph = cdkShown ? "eye-off" : "eye";
-            ToolTipService.SetToolTip(eye, cdkShown ? Strings.Update_HideCdk : Strings.Update_ShowCdk);
-        });
-        var rows = new List<FrameworkElement>
-        {
-            Row(Strings.Update_MirrorCdk, desc, wrap, eye, Button(known ? Strings.Update_CdkRenew : Strings.Update_CdkGet, "external", () => OpenUrl(MirrorUrl))),
-        };
-        string? problem = status switch
-        {
-            MirrorCdkStatus.Expired => Strings.Update_CdkExpired,
-            MirrorCdkStatus.Invalid => Strings.Update_CdkInvalid,
-            MirrorCdkStatus.QuotaExhausted => Strings.Update_CdkQuotaExhausted,
-            MirrorCdkStatus.Mismatched => Strings.Update_CdkMismatched,
-            MirrorCdkStatus.Blocked => Strings.Update_CdkBlocked,
-            _ => null,
-        };
-        if (problem != null)
-            rows.Add(Row(Strings.Update_CdkProblem, null, Status(false, problem), Button(Strings.Update_UseGitHub, null, () => SaveSource(u, UpdateSource.GitHub))));
-        return rows;
-    }
-
-    // 「有效期至 2027-01-01」；7 天内到期加上还剩几天
-    static string ExpiryText(DateTimeOffset expires)
-    {
-        int days = (int)Math.Ceiling((expires - DateTimeOffset.Now).TotalDays);
-        string date = expires.LocalDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        return days <= 7 ? string.Format(Strings.Update_CdkValidSoon, (object?)date, (object?)Math.Max(days, 0)) : string.Format(Strings.Update_CdkValid, (object?)date);
-    }
-
     void RenderUpdate(IUpdateService u)
     {
         void Run(Func<CancellationToken, Task> work)
@@ -260,18 +134,12 @@ public sealed partial class SettingsView
             : DateTimeOffset.Now - v < TimeSpan.FromHours(1) ? string.Format(Strings.Update_CheckedMinutesAgo, (object?)((int)(DateTimeOffset.Now - v).TotalMinutes))
             : DateTimeOffset.Now - v < TimeSpan.FromDays(1) ? string.Format(Strings.Update_CheckedHoursAgo, (object?)((int)(DateTimeOffset.Now - v).TotalHours)) : string.Format(Strings.Update_CheckedOn, (object?)(v.LocalDateTime));
         string Size(long b) => $"{b / 1024.0 / 1024:0.#} MB";
-        // 选了 Mirror酱 才说从哪边下载（只用 GitHub 时不用说）
-        string? Origin() => app.Store.Current.Update.Source == UpdateSource.PaneCloud && app.Modules.IsActive(ModuleIds.Cloud)
-            ? u.CloudFallback ? Strings.Update_FromGitHub : Strings.Update_FromCloud
-            : app.Store.Current.Update.Source != UpdateSource.MirrorChyan || u.DownloadFrom is not { } from ? null
-            : from == UpdateOrigin.MirrorChyan ? Strings.Update_FromMirror : Strings.Update_FromGitHub;
-        // 「34.4 MB · 11月12日发布 · 从 Mirror酱 下载」：Mirror酱 查到的没有日期、不带 CDK 时也没有大小，缺哪项不写哪项
         string? ReleaseDetails(UpdateRelease r)
         {
             var parts = new List<string>();
             if (r.SizeBytes > 0) parts.Add(r.Incremental ? string.Format(Strings.Update_IncrementalSize, Size(r.SizeBytes)) : Size(r.SizeBytes));   // 111：补丁写「5.2 MB（增量）」
             if (r.PublishedAt is { } published) parts.Add(string.Format(Strings.Update_ReleasedOn, (object?)(published.LocalDateTime)));
-            if (Origin() is { } origin) parts.Add(origin);
+            parts.Add(Strings.Update_FromGitHub);
             return parts.Count == 0 ? null : string.Join(" · ", parts);
         }
         var check = Button(u.State == UpdateState.Checking ? Strings.Update_Checking : Strings.Update_CheckNow, "refresh", () => Run(u.CheckAsync));
@@ -287,7 +155,7 @@ public sealed partial class SettingsView
                 break;
             case UpdateState.Downloading when latest is not null:
                 rows.Add(Row(string.Format(Strings.Update_DownloadingVersion, (object?)(latest.Version)),
-                    latest.SizeBytes > 0 ? string.Format(Strings.Update_DownloadProgress, (object?)(u.DownloadProgress), (object?)(Size(latest.SizeBytes))) : Origin(), Chip($"{u.DownloadProgress:P0}")));
+                    latest.SizeBytes > 0 ? string.Format(Strings.Update_DownloadProgress, (object?)(u.DownloadProgress), (object?)(Size(latest.SizeBytes))) : Strings.Update_FromGitHub, Chip($"{u.DownloadProgress:P0}")));
                 break;
             case UpdateState.Ready when latest is not null:
                 rows.Add(Row(string.Format(Strings.Update_ReadyVersion, (object?)(latest.Version)), Strings.Update_InstallDescription,
@@ -311,7 +179,7 @@ public sealed partial class SettingsView
                     plain.Children.Add(NoteLine(line));
                 block = plain;
             }
-            // 紧接着标题行（上边距 2，同更新日志展开的一版）；没有更新内容（比如 Pane 云源取不到说明）时只有按钮
+            // 紧接着标题行（上边距 2，同更新日志展开的一版）；没有更新内容时只有按钮
             var tail = new StackPanel { Spacing = 10, Padding = new Thickness(14, 2, 14, 12) };
             if (block != null) tail.Children.Add(block);
             var link = Button(Strings.Update_ViewOnGitHub, "external", () => OpenUrl(latest.PageUrl));
@@ -321,7 +189,8 @@ public sealed partial class SettingsView
             if (rows.Count > 0) { var item = new StackPanel(); item.Children.Add(rows[^1]); item.Children.Add(tail); rows[^1] = item; }
             else rows.Add(tail);
         }
-        rows.AddRange(SourceRows(u));
+        rows.Add(Row(Strings.Update_Source, Strings.Update_SourceGitHubDescription,
+            Button("GitHub", "external", () => OpenUrl(SourceUrl + "/releases"))));
         var update = app.Store.Current.Update;
         rows.Add(Row(app.IsPortable ? Strings.Update_AutomaticCheck : Strings.Update_Automatic, app.IsPortable ? Strings.Update_AutomaticCheckDescription : Strings.Update_AutomaticDescription,
             Switch(update.AutoUpdate, v => { app.Store.Save(app.Store.Current with { Update = app.Store.Current.Update with { AutoUpdate = v } }); Render(); })));

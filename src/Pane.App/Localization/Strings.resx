@@ -2076,7 +2076,7 @@
   <data name="Update_FromCloud" xml:space="preserve"><value>从 Pane 云下载</value></data>
   <data name="Update_IncrementalSize" xml:space="preserve"><value>{0}（增量）</value></data>
   <data name="Update_Source" xml:space="preserve"><value>更新源</value></data>
-  <data name="Update_SourceGitHubDescription" xml:space="preserve"><value>从 GitHub 检查和下载更新</value></data>
+  <data name="Update_SourceGitHubDescription" xml:space="preserve"><value>从 SakuraChiyo0v0/pane-sakura 获取稳定版更新</value></data>
   <data name="Update_SourceMirrorDescription" xml:space="preserve"><value>从 Mirror酱 检查更新；填写 CDK 后也从 Mirror酱 下载，国内速度更快</value></data>
   <data name="Update_SourceFellBack" xml:space="preserve"><value>无法连接 Mirror酱，本次已改为从 GitHub 检查</value></data>
   <data name="Update_SourceMirror" xml:space="preserve"><value>Mirror酱</value></data>

@@ -131,12 +131,12 @@ internal static partial class Program
                         Check(store.Current.Update.Source == UpdateSource.GitHub, "未订阅时保留 GitHub");
                         sub["status"] = "active";
                         await module.Account!.RefreshAsync(default);
-                        Check(store.Current.Update.Source == UpdateSource.PaneCloud, "已登录账号成为会员");
+                        Check(store.Current.Update.Source == UpdateSource.GitHub, "成为会员不切换 Sakura 更新源");
                         sub["status"] = "expired";
                         store.Update(s => s with { Update = s.Update with { Source = UpdateSource.GitHub } });
                     }
                     bool member = scenario is not ("signed_out" or "subscription_required");
-                    Check(store.Current.Update.Source == (member ? UpdateSource.PaneCloud : UpdateSource.GitHub), "第一次成为会员");
+                    Check(store.Current.Update.Source == UpdateSource.GitHub && !File.Exists(Path.Combine(dir, "updates", "member-source")), "会员不写入上游更新标记");
                     if (member)
                     {
                         store.Update(s => s with { Update = s.Update with { Source = UpdateSource.GitHub } });
@@ -161,8 +161,8 @@ internal static partial class Program
                     if (scenario == "range")
                     {
                         byte[] data = handler.Files[Full];
-                        Directory.CreateDirectory(Path.Combine(dir, "updates"));
-                        File.WriteAllBytes(Path.Combine(dir, "updates", Full + "." + PayloadPatch.Hash(data) + ".partial"), data[..2]);
+                        Directory.CreateDirectory(Path.Combine(dir, UpdateService.CacheFolder));
+                        File.WriteAllBytes(Path.Combine(dir, UpdateService.CacheFolder, Full + "." + PayloadPatch.Hash(data) + ".partial"), data[..2]);
                     }
                     if (scenario == "automatic")
                     {

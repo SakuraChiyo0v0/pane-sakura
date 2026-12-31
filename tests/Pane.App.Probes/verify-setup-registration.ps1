@@ -15,7 +15,7 @@ try {
     Set-PaneRegistration @{DisplayVersion='0.1.814';InstallLocation=$Root;Publisher='Pane'} -Legacy
     Register-PaneInstallation
     $fields=Get-PaneRegistration | ConvertFrom-Json
-    if($fields.Publisher -ne "LBEILC" -or $null -ne (Get-PaneRegistration -Legacy)){throw "旧登记迁移错误"}
+    if($fields.Publisher -ne "SakuraChiyo0v0" -or $null -ne (Get-PaneRegistration -Legacy)){throw "旧登记迁移错误"}
     if($fields.InstallLocation -ne $Root -or $fields.UninstallString -ne ('"{0}\app\Pane.App.exe" --uninstall' -f $Root)){throw '登记错误'}
     [IO.File]::WriteAllText((Join-Path $Root 'Uninstall Pane.exe'),'fake')
     Register-PaneInstallation

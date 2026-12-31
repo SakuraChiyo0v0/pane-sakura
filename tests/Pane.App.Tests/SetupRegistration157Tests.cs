@@ -25,7 +25,7 @@ internal static partial class SetupTests
         {
             integration.Apply("1.0.0", 1024, options);
             var entry = JsonNode.Parse(File.ReadAllText(current))!.AsObject();
-            Check(!File.Exists(legacy) && (string?)entry["Publisher"] == "LBEILC", "全新安装");
+            Check(!File.Exists(legacy) && (string?)entry["Publisher"] == "SakuraChiyo0v0", "全新安装");
             File.Delete(current);
             entry["Publisher"] = "Pane";
             entry["DisplayVersion"] = "0.1.814";
@@ -37,7 +37,7 @@ internal static partial class SetupTests
             await update.InstallAsync(options, new Steps());
             Check(!File.Exists(legacy) && integration.InstalledVersion == "1.0.0" && integration.InstallLocation == paths.Root, "升级迁移");
             string upgraded = File.ReadAllText(current);
-            Check((string?)JsonNode.Parse(upgraded)!["Publisher"] == "LBEILC", "迁移后的发布者");
+            Check((string?)JsonNode.Parse(upgraded)!["Publisher"] == "SakuraChiyo0v0", "迁移后的发布者");
             Console.WriteLine($"0.1.814 -> 1.0.0: {SetupRegistration.Key(SetupRegistration.ProductCode)} {upgraded}");
 
             File.WriteAllText(legacy, old);

@@ -21,7 +21,7 @@ internal sealed partial class UpdateService
             var found = assets.Where(f => f.GetProperty("name").GetString() == name).ToArray();
             if (found.Length != 1) return null;
             var file = found[0];
-            return new(name, ValidateUrl(file.GetProperty("browser_download_url").GetString()!), file.GetProperty("size").GetInt64());
+            return new(name, ReleaseAsset(file, version, name), file.GetProperty("size").GetInt64());
         }
         try
         {
