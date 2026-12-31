@@ -66,6 +66,10 @@ jobs:
           }
           dotnet run --project ./tests/Pane.Cloud.Tests -c Release -- --updates
           if ($LASTEXITCODE) { throw 'Cloud compatibility' }
+          foreach ($suite in @('--smart-sync','--106','--153')) {
+            dotnet run --project ./tests/Pane.Cloud.Tests -c Release --no-build -- $suite
+            if ($LASTEXITCODE) { throw $suite }
+          }
           ./scripts/verify-release.ps1 -Version $env:VERSION -FakeServer
           ./scripts/verify-sakura.ps1 -Version $env:VERSION -ExportDirectory ./release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
